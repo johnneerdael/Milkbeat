@@ -94,6 +94,13 @@ class LocalCatalogProvider
                 .distinctUntilChanged()
                 .flowOn(PerformanceDispatcher.diskIO)
 
+        internal suspend fun folderSongs(folder: MusicFolder, offset: Int, limit: Int): List<MusicTrack> =
+            withContext(PerformanceDispatcher.diskIO) {
+                val catalog = pages(listOf(folder))
+                dao.tracks(LibraryQueries.tracks(LibraryFilter(folderId = folder.id), TrackOrder.NEWEST, limit, offset))
+                    .mapNotNull { row -> catalog.trackItem(row)?.let(::track) }
+            }
+
         override suspend fun home(request: HomeRequest): Result<MetadataPage> =
             runCatching {
                 withContext(PerformanceDispatcher.diskIO) {

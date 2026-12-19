@@ -12,6 +12,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.player.audio.visualizer.VisualizerMusicCategory
 import io.github.aedev.flow.player.audio.visualizer.VisualizerSettings
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
@@ -30,6 +31,23 @@ class VisualizerPreferences
         @ApplicationContext context: Context,
     ) {
         private val appContext = context.applicationContext
+
+        internal suspend fun snapshot() = appContext.visualizerDataStore.data.first().asMap()
+            .mapKeys { it.key.name }.mapValues { it.value.toString() }
+
+        internal suspend fun restore(values: Map<String, String>) {
+            appContext.visualizerDataStore.edit { prefs ->
+                with(VisualizerKeys) {
+                    listOf(ENABLED, AUTO_CHANGE, BEAT_CUTS, BLANK_DETECTION, SKIP_SLOW_PRESETS, SHOW_MUSIC_VIDEOS, DIAGNOSTICS)
+                        .forEach { key -> values[key.name]?.toBooleanStrictOrNull()?.let { prefs[key] = it } }
+                    listOf(PRESET_SECONDS, TRANSITION_SECONDS, TRANSITION_MODE, FRAME_RATE_CAP, MESH_LEVEL,
+                        NATIVE_TRAILS, BRIGHTNESS, TIMING_OFFSET_MS)
+                        .forEach { key -> values[key.name]?.toIntOrNull()?.let { prefs[key] = it } }
+                    listOf(MUSIC_CATEGORY, MOODS, NOW_PLAYING_VIEW)
+                        .forEach { key -> values[key.name]?.let { prefs[key] = it } }
+                }
+            }
+        }
 
         val enabledByDefault: Boolean by lazy {
             val memory = ActivityManager.MemoryInfo()

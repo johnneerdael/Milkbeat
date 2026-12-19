@@ -1913,7 +1913,16 @@ class BackupRepository(
             }
         }
 
-    private suspend fun importBackupData(backupData: BackupData) {
+    internal suspend fun snapshotJson(): String = gson.toJson(buildBackupData())
+
+    internal fun reviewJson(json: String): BackupData {
+        val root = com.google.gson.JsonParser.parseString(json).asJsonObject
+        require(root.has("version") && root.get("version").asInt in 1..2)
+        require(listOf("playlists", "viewHistory", "likedVideos", "settings").any(root::has))
+        return requireNotNull(parseBackupJson(json))
+    }
+
+    internal suspend fun importBackupData(backupData: BackupData) {
         backupData.viewHistory?.let { entries ->
             if (entries.isNotEmpty()) viewHistory.bulkSaveHistoryEntries(entries)
         }

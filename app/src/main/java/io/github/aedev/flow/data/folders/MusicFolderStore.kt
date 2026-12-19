@@ -79,6 +79,19 @@ class MusicFolderStore internal constructor(
         }
     }
 
+    internal suspend fun importMissing(folders: List<MusicFolder>, passwords: Map<String, String>) {
+        require(folders.all { it.isValid() } && folders.distinctBy { it.id }.size == folders.size)
+        val sealed = passwords.mapValues { seal(it.value) }
+        data.edit { prefs ->
+            val current = decode(prefs)
+            val additions = folders.filter { candidate -> current.none { it.id == candidate.id } }
+            additions.forEach { folder ->
+                sealed[folder.id]?.let { prefs[passwordKey(folder.id)] = it }
+            }
+            prefs[sourcesKey] = json.encodeToString(current + additions)
+        }
+    }
+
     suspend fun remove(id: String) {
         data.edit { prefs ->
             prefs[sourcesKey] = json.encodeToString(decode(prefs).filterNot { it.id == id })

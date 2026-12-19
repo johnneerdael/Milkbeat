@@ -306,6 +306,13 @@ class BackupCoordinator
                 else -> context.getString(R.string.import_failed_template, error.message ?: context.getString(R.string.unknown_error))
             }
 
+        internal suspend fun snapshotExtras() = musicBrainBytes() to recapBytes()
+
+        internal suspend fun restoreExtras(brain: ByteArray?, recap: ByteArray?) {
+            brain?.let { musicBrain.importBrainFromStream(it.inputStream()) }
+            recap?.let { restoreRecap(it) }
+        }
+
         private suspend fun musicBrainBytes(): ByteArray? =
             runCatching { ByteArrayOutputStream().also { musicBrain.exportBrainToStream(it) }.toByteArray() }.getOrNull()
 

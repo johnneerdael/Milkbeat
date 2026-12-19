@@ -39,6 +39,8 @@ class PluginDownloadCodes
          * offline, the catalog bundled with the app answers. The separate Nightly/Preview app pins
          * downloader codes to its bundled catalog so stable publication cannot replace its test providers.
          */
+        internal fun trustedCode(id: String): String? = catalog.values.firstOrNull { it.id == id }?.code
+
         internal suspend fun resolve(input: String): PluginDownloadSource =
             withContext(Dispatchers.IO) {
                 val live =

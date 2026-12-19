@@ -4,6 +4,8 @@ Milkbeat (application id `nl.neerdael.milkbeat`; Kotlin sources and namespace st
 
 Product flavors: `github` (default, in-app updater enabled) and `foss` (no updater). Always use flavor-prefixed Gradle tasks — e.g. `assembleGithubDebug`, `compileFossDebugKotlin` — never bare `assembleDebug`/`compileDebugKotlin`.
 
+For an isolated TV debug install use `./gradlew :app:assembleGithubDebug -PsideBySide=true` (application ID `nl.neerdael.milkbeat.library`). Keep release identity unchanged. Library aggregation lives under `ui/tv/screens/library/`. Keep plugin session stores out of exports. Use synthetic data for transfer tests.
+
 ## Maintain repository-specific agent guidance
 
 This file already contains Milkbeat-specific guidance. Keep it accurate as part of implementation tasks, in the same isolated worktree and PR as the requested change. Inspect the repository and fill any missing guidance on architecture, source/module paths, exact setup/build/test commands, supported variants, documentation sources, and Pages publishing. Maintain existing sections rather than replacing them with a generic template.

@@ -62,7 +62,9 @@ import nl.neerdael.milkbeat.plugin.MetadataSurface
 private enum class TvLibrarySection(
     @StringRes val titleRes: Int,
 ) {
+    ALL(R.string.library_all_sources),
     FOLDERS(R.string.music_folders_library),
+    TRANSFER(R.string.master_backup_title),
     HISTORY(R.string.tv_library_history),
     LIKES(R.string.library_liked_songs),
     WATCH_LATER(R.string.tv_library_watch_later),
@@ -85,6 +87,7 @@ fun TvLibraryScreen(
     onOpenMusicCollection: (String) -> Unit = {},
     onPlayMix: (MusicTrack) -> Unit = {},
     onPlayCollection: (MusicTrack, List<MusicTrack>, String, String?) -> Unit = { _, _, _, _ -> },
+    onLibrarySignIn: (String, String) -> Unit = { _, _ -> },
     onConfigureFolders: () -> Unit = {},
     onOpenProviderCatalog: (String, EntityRef) -> Unit = { _, _ -> },
 ) {
@@ -97,9 +100,9 @@ fun TvLibraryScreen(
     val watchLater by playlistRepository
         .getWatchLaterVideosFlow()
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    var selectedSection by rememberSaveable { mutableStateOf(TvLibrarySection.HISTORY) }
+    var selectedSection by rememberSaveable { mutableStateOf(TvLibrarySection.ALL) }
     var chosenProvider by rememberSaveable { mutableStateOf<String?>(null) }
-    var localPaneSelected by rememberSaveable { mutableStateOf(false) }
+    var localPaneSelected by rememberSaveable { mutableStateOf(true) }
     val dimens = LocalTvDimens.current
     val accountTabs =
         musicTabs.tabs.filter { tab ->
@@ -168,6 +171,12 @@ fun TvLibraryScreen(
                 )
             } else {
                 when (selectedSection) {
+                    TvLibrarySection.ALL -> io.github.aedev.flow.ui.tv.screens.library.AllSources(
+                        history.filter { it.isMusic }.map { it.toTvMusicTrack() },
+                        onPlayTrack, onOpenMusicCollection, onOpenProviderCatalog,
+                        { selectedSection = TvLibrarySection.FOLDERS },
+                    )
+                    TvLibrarySection.TRANSFER -> io.github.aedev.flow.ui.tv.screens.library.LibraryTransfer(onLibrarySignIn)
                     TvLibrarySection.FOLDERS -> {
                         TvMusicFoldersContent(onPlayTrack = onPlayTrack, onConfigure = onConfigureFolders)
                     }

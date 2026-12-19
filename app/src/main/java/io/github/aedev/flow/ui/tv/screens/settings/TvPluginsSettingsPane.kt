@@ -330,7 +330,7 @@ private fun LazyListScope.overviewItems(
     }
 }
 
-private fun LazyListScope.consentItems(
+internal fun LazyListScope.consentItems(
     pending: PendingInstall,
     onInstall: () -> Unit,
     onCancel: () -> Unit,

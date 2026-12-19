@@ -13,6 +13,7 @@ internal data class LibraryFilter(
     val playlistId: String? = null,
     /** Words searched for, matched case-insensitively anywhere in the query's own text columns. */
     val text: String? = null,
+    val folderId: String? = null,
 )
 
 internal enum class TrackOrder { RELEASE, NEWEST, PLAYLIST }
@@ -171,6 +172,10 @@ internal object LibraryQueries {
             match?.let { (column, value) ->
                 conditions += "$column = ?"
                 args += value
+            }
+            filter.folderId?.let {
+                conditions += "t.folderId = ?"
+                args += it
             }
             filter.genre?.let {
                 conditions += "t.genre = ?"

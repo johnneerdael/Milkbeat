@@ -1,0 +1,165 @@
+package io.github.aedev.flow.ui.tv.screens.library
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
+import io.github.aedev.flow.R
+import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.ui.tv.components.*
+import io.github.aedev.flow.ui.tv.focus.ProvideTvColumnPivot
+import io.github.aedev.flow.ui.tv.focus.tvRowFocus
+import io.github.aedev.flow.ui.tv.theme.LocalTvDimens
+import nl.neerdael.milkbeat.catalog.EntityRef
+import io.github.aedev.flow.data.paging.pagedItems
+import io.github.aedev.flow.data.library.catalog.LocalRef
+import io.github.aedev.flow.data.library.catalog.LocalSection
+import nl.neerdael.milkbeat.catalog.EntityKind
+import io.github.aedev.flow.plugin.catalog.toMusicTrack
+import kotlinx.coroutines.CancellationException
+
+@Composable
+internal fun AllSources(
+    recent: List<MusicTrack>,
+    play: (MusicTrack, List<MusicTrack>, String) -> Unit,
+    openLocal: (String) -> Unit,
+    openRemote: (String, EntityRef) -> Unit,
+    browse: () -> Unit,
+    vm: TvMergedLibraryViewModel = hiltViewModel(),
+) {
+    val installed by vm.installedIdentity.collectAsStateWithLifecycle()
+    LaunchedEffect(installed) { vm.open() }
+    val homes by vm.homes.collectAsStateWithLifecycle()
+    val folders by vm.folders.folders.collectAsStateWithLifecycle(emptyList())
+    val local by vm.localLikedSongs.collectAsStateWithLifecycle(emptyList())
+    val lists by vm.localMusicPlaylists.collectAsStateWithLifecycle(emptyList())
+    val liked = vm.providerLikedSongs.collectAsLazyPagingItems()
+    val playlists = vm.providerPlaylists.collectAsLazyPagingItems()
+    val albums = vm.albums.collectAsLazyPagingItems()
+    val artists = vm.artists.collectAsLazyPagingItems()
+    val errors by vm.errors.collectAsStateWithLifecycle()
+    val padding = PaddingValues(horizontal = LocalTvDimens.current.overscanHorizontal)
+    val title = stringResource(R.string.library_all_sources)
+    val history = stringResource(R.string.tv_library_history)
+    val providers = listOf(liked, playlists, albums, artists).flatMap { it.itemSnapshotList.items }.map { it.provider }.distinctBy { it.id }
+    var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    val sources = homes.filter { filter == null || it.id == filter }
+    val genres = sources.firstOrNull { it.id == vm.indexed.id }?.page?.filters?.options.orEmpty()
+    val discovery = sources.filter { it.id != vm.indexed.id }.flatMap { source ->
+        source.page?.pagedItems().orEmpty().take(24).map { source to it }
+    }.distinctBy { it.first.id to it.second.entity }
+    val suggested = discovery.mapNotNull { (source, item) -> item.track?.toMusicTrack(source.id) }
+    val suggestions = stringResource(R.string.library_discovery)
+    val indexedItems = sources.firstOrNull { it.id == vm.indexed.id }?.page?.pagedItems().orEmpty().distinctBy { it.entity }
+    val saved = liked.itemSnapshotList.items.filter { filter == null || it.provider.id == filter }
+    val tracks = mergedLikedQueue(local.filter { filter == null || it.provider == filter }, saved)
+    val played = recent.filter { filter == null || it.provider == filter }.distinctBy { it.provider to it.videoId }
+    ProvideTvColumnPivot {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item("filters") {
+                LazyRow(Modifier.tvRowFocus(), contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item { TvFilterChip(title, filter == null, { filter = null }) }
+                    items(providers, key = { it.id }) { p -> TvFilterChip(p.name, filter == p.id, { filter = p.id }) }
+                    items(homes.filter { home -> home.label != null && providers.none { it.id == home.id } },
+                        key = { it.id }) { home ->
+                        TvFilterChip(home.label.orEmpty(), filter == home.id, { filter = home.id })
+                    }
+                    items(folders, key = { "folder:" + it.id }) { folder ->
+                        TvFilterChip(folder.name, filter == folder.id, { filter = folder.id })
+                    }
+                    item { TvButton(stringResource(R.string.music_folders_library), browse) }
+                }
+            }
+            if (played.isNotEmpty()) item("recent") {
+                TvMediaRow(played, { "${it.provider}:${it.videoId}" }, title = history) { song ->
+                    TvMusicCard(song, { play(song, played, history) })
+                }
+            }
+            if (tracks.isNotEmpty()) item("songs") {
+                TvMediaRow(tracks, { "${it.provider}:${it.videoId}" }, title = stringResource(R.string.library_liked_songs)) { song ->
+                    TvMusicCollectionCard(song.title, listOfNotNull(song.artist, song.provider).joinToString(" · "), song.thumbnailUrl, {
+                        play(song, tracks, title)
+                    })
+                }
+            }
+            items(folders.filter { filter == null || it.id == filter }, key = { "root:" + it.id }) { folder ->
+                val songs by produceState<List<MusicTrack>?>(null, folder) {
+                    value = try {
+                        vm.indexed.folderSongs(folder, 0, 100)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+                val queue = songs
+                if (queue.isNullOrEmpty()) {
+                    TvButton(folder.name, browse, Modifier.padding(padding))
+                } else {
+                    TvMediaRow(queue, { it.videoId }, title = folder.name) { song ->
+                        TvMusicCard(song, { play(song, queue, folder.name) })
+                    }
+                }
+            }
+            listOf(R.string.tv_library_playlists to playlists, R.string.library_saved_albums to albums,
+                R.string.library_saved_artists to artists).forEach { (label, page) ->
+                val localLists = lists.filter { filter == null && page === playlists }
+                val visible = page.itemSnapshotList.items.withIndex().filter { filter == null || it.value.provider.id == filter }
+                val kind = when (page) {
+                    playlists -> EntityKind.PLAYLIST
+                    albums -> EntityKind.ALBUM
+                    else -> EntityKind.ARTIST
+                }
+                val files = indexedItems.filter { it.entity.kind == kind }
+                if (visible.isNotEmpty() || localLists.isNotEmpty() || files.isNotEmpty()) item(label) {
+                    TvSectionHeader(stringResource(label), Modifier.padding(padding))
+                    LazyRow(Modifier.tvRowFocus(), contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(localLists, key = { "local:" + it.id }) { info ->
+                            TvMusicCollectionCard(info.name, null, info.thumbnailUrl.orEmpty(), { openLocal(info.id) })
+                        }
+                        items(files, key = { "file:" + it.entity.providerId }) { entry ->
+                            TvMusicCollectionCard(entry.title, stringResource(R.string.music_folders_library),
+                                entry.artwork?.url.orEmpty(), { openRemote(vm.indexed.id, entry.entity) })
+                        }
+                        items(visible, key = { it.value.key }) { entry ->
+                            page[entry.index]?.let { scoped ->
+                                TvMusicCollectionCard(scoped.item.title, scoped.provider.name, scoped.item.artwork?.url.orEmpty(), {
+                                    openRemote(scoped.provider.id, scoped.item.entity)
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+            if (genres.isNotEmpty()) item("genres") {
+                TvSectionHeader(stringResource(R.string.library_moods), Modifier.padding(padding))
+                LazyRow(Modifier.tvRowFocus(), contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(genres, key = { it.id }) { genre ->
+                        TvButton(genre.label, { openRemote(vm.indexed.id, LocalRef.All(LocalSection.RELEASES, genre.id).entity) })
+                    }
+                }
+            }
+            if (discovery.isNotEmpty()) item("discovery") {
+                TvMediaRow(discovery, { "${it.first.id}:${it.second.entity}" }, title = suggestions) { (source, entry) ->
+                    TvMusicCollectionCard(entry.title, source.label, entry.artwork?.url.orEmpty(), {
+                        val song = entry.track?.toMusicTrack(source.id)
+                        if (song != null) play(song, suggested, suggestions) else openRemote(source.id, entry.entity)
+                    })
+                }
+            }
+            items(errors.keys.toList(), key = { "error:" + it }) { name ->
+                TvButton(stringResource(R.string.library_provider_unavailable, name), { vm.open(true) })
+            }
+            if (tracks.isEmpty() && played.isEmpty() && folders.isEmpty() && lists.isEmpty() && providers.isEmpty() && discovery.isEmpty()) {
+                item { TvMessageState(stringResource(R.string.tv_library_empty)) }
+            }
+        }
+    }
+}

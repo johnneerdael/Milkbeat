@@ -109,6 +109,7 @@ fun TvNavHost(
         }
         composable(TvDestination.LIBRARY.route) {
             TvLibraryScreen(
+                onLibrarySignIn = { plugin, method -> navController.navigate(TvRoutes.pluginSignIn(plugin, method, false)) },
                 musicTabs = musicTabs,
                 onVideoClick = onPlayVideo,
                 onOpenPlaylist = { navController.navigate(TvRoutes.playlist(it)) },

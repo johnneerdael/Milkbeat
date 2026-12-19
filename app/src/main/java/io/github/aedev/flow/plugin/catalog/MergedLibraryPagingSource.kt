@@ -120,7 +120,11 @@ internal class MergedLibraryPagingSource(
         provider: LibraryProvider,
         item: MetadataItem,
     ): Boolean =
-        if (section == "liked") {
+        if (section == "albums") {
+            item.entity.kind == EntityKind.ALBUM
+        } else if (section == "artists") {
+            item.entity.kind == EntityKind.ARTIST
+        } else if (section == "liked") {
             item.entity.kind == EntityKind.TRACK || item.entity.kind == EntityKind.MUSIC_VIDEO
         } else {
             item.entity.kind in setOf(EntityKind.PLAYLIST, EntityKind.MIX) &&

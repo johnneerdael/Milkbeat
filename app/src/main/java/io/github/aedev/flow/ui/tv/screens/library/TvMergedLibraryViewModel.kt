@@ -21,6 +21,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.merge
+import io.github.aedev.flow.data.library.catalog.LocalCatalogProvider
+import nl.neerdael.milkbeat.catalog.HomeRequest
+import nl.neerdael.milkbeat.catalog.MetadataPage
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -37,6 +44,8 @@ import javax.inject.Inject
 internal class TvMergedLibraryViewModel
     @Inject
     constructor(
+        val indexed: LocalCatalogProvider,
+        val folders: io.github.aedev.flow.data.folders.MusicFolderRepository,
         private val registry: PluginRegistry,
         private val accounts: PluginAccounts,
         private val metadata: PluginMetadataProvider,
@@ -79,6 +88,36 @@ internal class TvMergedLibraryViewModel
                 }
             }.distinctUntilChanged()
 
+        data class Shelf(val id: String, val label: String?, val page: MetadataPage?)
+
+        @OptIn(ExperimentalCoroutinesApi::class)
+        val homes = combine(registry.state, indexed.account, generation) { state, revision, epoch ->
+            Triple(state.plugins.filter { it.enabled && MetadataSurface.HOME in it.manifest.roles.metadata?.surfaces.orEmpty() },
+                revision, epoch)
+        }.distinctUntilChanged().flatMapLatest { (plugins, _, _) ->
+            channelFlow {
+                val rows = MutableStateFlow(listOf(Shelf(indexed.id, null, null)) +
+                    plugins.map { Shelf(it.id, it.manifest.name, null) })
+                launch { rows.collect { send(it) } }
+                rows.value.forEach { source ->
+                    launch {
+                        val catalog: nl.neerdael.milkbeat.catalog.MetadataProvider =
+                            if (source.id == indexed.id) indexed else metadata.scoped(source.id)
+                        val page = try {
+                            catalog.home(HomeRequest()).getOrNull()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        rows.update { list -> list.map { if (it.id == source.id) it.copy(page = page) else it } }
+                    }
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+        val albums = pages("albums")
+        val artists = pages("artists")
         val providerPlaylists = pages("playlists")
         val providerLikedSongs = pages("liked")
 

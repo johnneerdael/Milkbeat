@@ -36,6 +36,8 @@ a MilkDrop visualizer up to 4K, or the music video, or the cover. Everything is 
 
 ## User guide
 
+Open **Library → All sources** to browse indexed folders alongside connected catalogs. **Library → Master Backup** exports a ZIP or a passphrase-protected file with SMB passwords. See [Library and backup](docs/user-guide/library.md#library) for restore limits.
+
 **[johnneerdael.github.io/Milkbeat](https://johnneerdael.github.io/Milkbeat/)** is the illustrated
 guide: installation, the music tabs, Search and Library, local and network folders, every plugin
 and sign-in method, playback and radio, the visualizer, every Settings page and troubleshooting.
