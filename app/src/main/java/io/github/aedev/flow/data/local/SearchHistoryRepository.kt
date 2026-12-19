@@ -13,7 +13,7 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.searchDataStore: DataStore<Preferences> by safePreferencesDataStore(name = "search_history")
+internal val Context.searchDataStore: DataStore<Preferences> by safePreferencesDataStore(name = "search_history")
 
 data class SearchHistoryItem(
     val id: String = UUID.randomUUID().toString(),

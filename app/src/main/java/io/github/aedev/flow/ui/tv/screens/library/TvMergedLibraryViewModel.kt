@@ -6,6 +6,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.cachedIn
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.aedev.flow.data.library.catalog.LocalCatalogProvider
 import io.github.aedev.flow.data.local.LikedVideoInfo
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.PlaylistRepository
@@ -19,15 +20,10 @@ import io.github.aedev.flow.ui.tv.toTvMusicTrack
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.merge
-import io.github.aedev.flow.data.library.catalog.LocalCatalogProvider
-import nl.neerdael.milkbeat.catalog.HomeRequest
-import nl.neerdael.milkbeat.catalog.MetadataPage
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -35,6 +31,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import nl.neerdael.milkbeat.catalog.HomeRequest
+import nl.neerdael.milkbeat.catalog.MetadataPage
 import nl.neerdael.milkbeat.catalog.ProviderAccount
 import nl.neerdael.milkbeat.plugin.MetadataSurface
 import nl.neerdael.milkbeat.plugin.PluginOperations
@@ -88,33 +86,51 @@ internal class TvMergedLibraryViewModel
                 }
             }.distinctUntilChanged()
 
-        data class Shelf(val id: String, val label: String?, val page: MetadataPage?)
+        data class Shelf(
+            val id: String,
+            val label: String?,
+            val page: MetadataPage?,
+        )
 
         @OptIn(ExperimentalCoroutinesApi::class)
-        val homes = combine(registry.state, indexed.account, generation) { state, revision, epoch ->
-            Triple(state.plugins.filter { it.enabled && MetadataSurface.HOME in it.manifest.roles.metadata?.surfaces.orEmpty() },
-                revision, epoch)
-        }.distinctUntilChanged().flatMapLatest { (plugins, _, _) ->
-            channelFlow {
-                val rows = MutableStateFlow(listOf(Shelf(indexed.id, null, null)) +
-                    plugins.map { Shelf(it.id, it.manifest.name, null) })
-                launch { rows.collect { send(it) } }
-                rows.value.forEach { source ->
-                    launch {
-                        val catalog: nl.neerdael.milkbeat.catalog.MetadataProvider =
-                            if (source.id == indexed.id) indexed else metadata.scoped(source.id)
-                        val page = try {
-                            catalog.home(HomeRequest()).getOrNull()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
+        val homes =
+            combine(registry.state, indexed.account, generation) { state, revision, epoch ->
+                Triple(
+                    state.plugins.filter {
+                        it.enabled && MetadataSurface.HOME in
+                            it.manifest.roles.metadata
+                                ?.surfaces
+                                .orEmpty()
+                    },
+                    revision,
+                    epoch,
+                )
+            }.distinctUntilChanged()
+                .flatMapLatest { (plugins, _, _) ->
+                    channelFlow {
+                        val rows =
+                            MutableStateFlow(
+                                listOf(Shelf(indexed.id, null, null)) +
+                                    plugins.map { Shelf(it.id, it.manifest.name, null) },
+                            )
+                        launch { rows.collect { send(it) } }
+                        rows.value.forEach { source ->
+                            launch {
+                                val catalog: nl.neerdael.milkbeat.catalog.MetadataProvider =
+                                    if (source.id == indexed.id) indexed else metadata.scoped(source.id)
+                                val page =
+                                    try {
+                                        catalog.home(HomeRequest()).getOrNull()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                rows.update { list -> list.map { if (it.id == source.id) it.copy(page = page) else it } }
+                            }
                         }
-                        rows.update { list -> list.map { if (it.id == source.id) it.copy(page = page) else it } }
                     }
-                }
-            }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val albums = pages("albums")
         val artists = pages("artists")
@@ -150,24 +166,28 @@ internal class TvMergedLibraryViewModel
             if (!force && identity == lastInstalled && System.currentTimeMillis() - lastOpened < FRESH_FOR_MS) return
             openJob =
                 viewModelScope.launch {
-                    ready.value = false
+                    ready.value = true
                     errors.value = emptyMap()
                     try {
-                        registry.state.value.plugins
-                            .filter {
-                                it.enabled &&
-                                    MetadataSurface.LIBRARY in
-                                    it.manifest.roles.metadata
-                                        ?.surfaces
-                                        .orEmpty()
-                            }.forEach { plugin ->
-                                try {
-                                    accounts.refresh(plugin.id)
-                                } catch (error: Exception) {
-                                    if (error is CancellationException) throw error
-                                    errors.update { it + (plugin.manifest.name to error.listenerMessage) }
+                        coroutineScope {
+                            registry.state.value.plugins
+                                .filter {
+                                    it.enabled &&
+                                        MetadataSurface.LIBRARY in
+                                        it.manifest.roles.metadata
+                                            ?.surfaces
+                                            .orEmpty()
+                                }.forEach { plugin ->
+                                    launch {
+                                        try {
+                                            accounts.refresh(plugin.id)
+                                        } catch (error: Exception) {
+                                            if (error is CancellationException) throw error
+                                            errors.update { it + (plugin.manifest.name to error.listenerMessage) }
+                                        }
+                                    }
                                 }
-                            }
+                        }
                         lastInstalled = identity
                         lastOpened = System.currentTimeMillis()
                         if (force) generation.update { it + 1 }

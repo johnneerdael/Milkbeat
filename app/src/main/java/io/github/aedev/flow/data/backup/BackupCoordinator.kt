@@ -308,7 +308,10 @@ class BackupCoordinator
 
         internal suspend fun snapshotExtras() = musicBrainBytes() to recapBytes()
 
-        internal suspend fun restoreExtras(brain: ByteArray?, recap: ByteArray?) {
+        internal suspend fun restoreExtras(
+            brain: ByteArray?,
+            recap: ByteArray?,
+        ) {
             brain?.let { musicBrain.importBrainFromStream(it.inputStream()) }
             recap?.let { restoreRecap(it) }
         }

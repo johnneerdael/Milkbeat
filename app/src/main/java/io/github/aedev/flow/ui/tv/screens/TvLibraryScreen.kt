@@ -171,12 +171,21 @@ fun TvLibraryScreen(
                 )
             } else {
                 when (selectedSection) {
-                    TvLibrarySection.ALL -> io.github.aedev.flow.ui.tv.screens.library.AllSources(
-                        history.filter { it.isMusic }.map { it.toTvMusicTrack() },
-                        onPlayTrack, onOpenMusicCollection, onOpenProviderCatalog,
-                        { selectedSection = TvLibrarySection.FOLDERS },
-                    )
-                    TvLibrarySection.TRANSFER -> io.github.aedev.flow.ui.tv.screens.library.LibraryTransfer(onLibrarySignIn)
+                    TvLibrarySection.ALL -> {
+                        io.github.aedev.flow.ui.tv.screens.library.AllSources(
+                            history.filter { it.isMusic }.map { it.toTvMusicTrack() },
+                            onPlayTrack,
+                            onOpenMusicCollection,
+                            onOpenProviderCatalog,
+                            { selectedSection = TvLibrarySection.FOLDERS },
+                        )
+                    }
+
+                    TvLibrarySection.TRANSFER -> {
+                        io.github.aedev.flow.ui.tv.screens.library
+                            .LibraryTransfer(onLibrarySignIn)
+                    }
+
                     TvLibrarySection.FOLDERS -> {
                         TvMusicFoldersContent(onPlayTrack = onPlayTrack, onConfigure = onConfigureFolders)
                     }

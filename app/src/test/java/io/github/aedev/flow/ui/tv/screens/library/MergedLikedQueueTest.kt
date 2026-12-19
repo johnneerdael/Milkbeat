@@ -5,6 +5,7 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.plugin.catalog.LibraryProvider
 import io.github.aedev.flow.plugin.catalog.ProviderEntityReference
 import io.github.aedev.flow.plugin.catalog.ProviderLibraryItem
+import io.github.aedev.flow.plugin.catalog.toMusicTrack
 import io.github.aedev.flow.plugin.catalog.trackDescriptor
 import nl.neerdael.milkbeat.catalog.EntityKind
 import nl.neerdael.milkbeat.catalog.EntityRef
@@ -23,6 +24,27 @@ class MergedLikedQueueTest {
             LibraryProvider(provider, provider, 1, "account", provider),
             MetadataItem(id, descriptor.ref, provider, track = descriptor),
         )
+    }
+
+    @Test fun sameRecordingKeepsAlternateIdsAndSeparateEdits() {
+        fun recording(
+            provider: String,
+            title: String,
+        ) = TrackDescriptor(
+            EntityRef(EntityKind.TRACK, provider),
+            title,
+            durationMs = 180000L,
+            ids = mapOf("isrc" to "TEST00000001", provider to provider),
+        ).toMusicTrack(provider)
+            .copy(artist = "Sample")
+        val queue = combineRecordings(listOf(recording("a", "Music"), recording("b", "Music"), recording("c", "Music (Live)")))
+        assertThat(queue).hasSize(2)
+        assertThat(
+            queue
+                .first()
+                .trackDescriptor()!!
+                .ids.keys,
+        ).containsAtLeast("a", "b")
     }
 
     @Test fun collidingTracksKeepBothOwnersAndRawDescriptors() {

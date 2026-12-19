@@ -12,10 +12,10 @@ import io.github.aedev.flow.data.local.BackupData
 import io.github.aedev.flow.data.local.BackupRepository
 import io.github.aedev.flow.data.local.VisualizerPreferences
 import io.github.aedev.flow.data.stats.RecapBackup
+import io.github.aedev.flow.plugin.catalog.PluginAccounts
+import io.github.aedev.flow.plugin.install.PendingInstall
 import io.github.aedev.flow.plugin.install.PluginDownloadCodes
 import io.github.aedev.flow.plugin.install.PluginInstaller
-import io.github.aedev.flow.plugin.install.PendingInstall
-import io.github.aedev.flow.plugin.catalog.PluginAccounts
 import io.github.aedev.flow.plugin.registry.PluginRegistry
 import io.github.aedev.flow.plugin.registry.ProviderSelection
 import kotlinx.coroutines.*
@@ -32,7 +32,12 @@ import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 
 @Serializable
-internal data class PluginRecord(val id: String, val version: Int, val signer: String, val enabled: Boolean)
+internal data class PluginRecord(
+    val id: String,
+    val version: Int,
+    val signer: String,
+    val enabled: Boolean,
+)
 
 @Serializable
 internal data class TransferSettings(
@@ -65,154 +70,220 @@ private fun InputStream.bounded(limit: Int): ByteArray {
 }
 
 @HiltViewModel
-internal class LibraryTransferModel @Inject constructor(
-    @ApplicationContext context: Context,
-    private val backup: BackupRepository,
-    private val coordinator: BackupCoordinator,
-    private val store: MusicFolderStore,
-    private val visualizer: VisualizerPreferences,
-    private val codes: PluginDownloadCodes,
-    private val installer: PluginInstaller,
-    val accounts: PluginAccounts,
-    val registry: PluginRegistry,
-) : ViewModel() {
-    val consent = MutableStateFlow<PendingInstall?>(null)
-    val unavailable = MutableStateFlow<Set<String>>(emptySet())
-    val checking = MutableStateFlow(false)
+internal class LibraryTransferModel
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        private val backup: BackupRepository,
+        private val coordinator: BackupCoordinator,
+        private val store: MusicFolderStore,
+        private val visualizer: VisualizerPreferences,
+        private val codes: PluginDownloadCodes,
+        private val installer: PluginInstaller,
+        val accounts: PluginAccounts,
+        val registry: PluginRegistry,
+    ) : ViewModel() {
+        val consent = MutableStateFlow<PendingInstall?>(null)
+        val unavailable = MutableStateFlow<Set<String>>(emptySet())
+        val checking = MutableStateFlow(false)
 
-    fun fetchPlugin(id: String) {
-        val record = review.value?.settings?.plugins?.singleOrNull { it.id == id } ?: return
-        if (!checking.compareAndSet(false, true)) return
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val pending = installer.fetch(requireNotNull(codes.trustedCode(id)))
-                require(pending.pack.manifest.id == id && pending.pack.signerFingerprint == record.signer &&
-                    pending.pack.manifest.versionCode >= record.version)
-                consent.value = pending
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                unavailable.value += id
-            } finally {
-                checking.value = false
-            }
-        }
-    }
-
-    fun install() {
-        val pending = consent.value ?: return
-        if (!checking.compareAndSet(false, true)) return
-        viewModelScope.launch {
-            try {
-                val installed = installer.install(pending)
-                accounts.replaced(installed.id)
-                review.value = review.value?.let { it.copy(missing = it.missing - installed.id) }
-                accounts.refresh(installed.id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                unavailable.value += pending.pack.manifest.id
-            } finally {
-                consent.value = null
-                checking.value = false
-            }
-        }
-    }
-
-    private val resolver = context.contentResolver
-    val status = MutableStateFlow(0)
-    val review = MutableStateFlow<Review?>(null)
-
-    private fun runTransfer(password: CharArray = charArrayOf(), action: suspend () -> Unit) {
-        if (status.value == R.string.library_backup_busy) return
-        status.value = R.string.library_backup_busy
-        review.value = null
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                check(!coordinator.isRunning)
-                action()
-                status.value = if (review.value == null) R.string.library_backup_done else 0
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                status.value = R.string.library_backup_invalid
-            } finally {
-                password.fill('\u0000')
-            }
-        }
-    }
-
-    fun export(uri: Uri, password: CharArray) = runTransfer(password) {
-        val folders = store.folders.first()
-        val credentials = if (password.isEmpty()) emptyMap() else folders
-            .filter { it.kind == MusicFolderKind.SMB && !it.guest }.associate { it.id to store.password(it.id) }
-        val plugins = registry.state.value
-        val settings = TransferSettings(folders, credentials, visualizer.snapshot(), plugins.selection,
-            plugins.plugins.map { PluginRecord(it.id, it.manifest.versionCode, it.signerFingerprint, it.enabled) })
-        val (brain, recap) = coordinator.snapshotExtras()
-        val entries = mapOf("app_data.json" to backup.snapshotJson().encodeToByteArray(),
-            "music_brain.json" to brain, "recap_stats.json" to recap,
-            "library.json" to Json.encodeToString(settings).encodeToByteArray())
-        require(entries.values.sumOf { it?.size?.toLong() ?: 0L } <= LIMIT)
-        val stream = ByteArrayOutputStream()
-        ZipOutputStream(stream).use { zip ->
-            entries.forEach { (name, bytes) ->
-                if (bytes != null) {
-                    zip.putNextEntry(ZipEntry(name))
-                    zip.write(bytes)
-                    zip.closeEntry()
+        fun fetchPlugin(id: String) {
+            val record =
+                review.value
+                    ?.settings
+                    ?.plugins
+                    ?.singleOrNull { it.id == id } ?: return
+            if (!checking.compareAndSet(false, true)) return
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val pending = installer.fetch(requireNotNull(codes.trustedCode(id)))
+                    require(
+                        pending.pack.manifest.id == id && pending.pack.signerFingerprint == record.signer &&
+                            pending.pack.manifest.versionCode >= record.version,
+                    )
+                    consent.value = pending
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    unavailable.value += id
+                } finally {
+                    checking.value = false
                 }
             }
         }
-        val raw = stream.toByteArray()
-        val output = if (password.isEmpty()) raw else PortableArchive.seal(raw, password)
-        require(output.size <= LIMIT)
-        requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(output) }
-    }
 
-    fun inspect(uri: Uri, password: CharArray) = runTransfer(password) {
-        val bytes = requireNotNull(resolver.openInputStream(uri)).use { it.bounded(LIMIT) }
-        val encrypted = PortableArchive.encrypted(bytes)
-        val raw = if (encrypted) PortableArchive.open(bytes, password) else bytes
-        val entries = mutableMapOf<String, ByteArray>()
-        if (raw.first() == 'P'.code.toByte()) {
-            ZipInputStream(raw.inputStream()).use { zip ->
-                var remaining = LIMIT
-                while (true) {
-                    val entry = zip.nextEntry ?: break
-                    require(entries.size < 16 && entry.name !in entries)
-                    val payload = zip.bounded(remaining)
-                    remaining -= payload.size
-                    entries[entry.name] = payload
-                }
-            }
-        } else entries["app_data.json"] = raw
-        val app = backup.reviewJson(entries.getValue("app_data.json").decodeToString())
-        val settings = entries["library.json"]?.let { Json.decodeFromString<TransferSettings>(it.decodeToString()) }
-        settings?.let {
-            require(it.folders.all { f -> f.isValid() } && it.folders.distinctBy { f -> f.id }.size == it.folders.size)
-            require(it.passwords.keys.all { id -> encrypted && it.folders.any { f -> f.id == id && f.kind == MusicFolderKind.SMB } })
-        }
-        val missing = settings?.plugins.orEmpty().filterNot { record ->
-            registry.state.value.plugins.any { it.id == record.id && it.signerFingerprint == record.signer &&
-                it.manifest.versionCode >= record.version && it.enabled == record.enabled }
-        }.map { it.id }
-        entries["recap_stats.json"]?.let { requireNotNull(RecapBackup.decode(it)) }
-        review.value = Review(app, settings, missing, entries["music_brain.json"], entries["recap_stats.json"])
-    }
-
-    fun restore(snapshot: Review) = runTransfer {
-        backup.importBackupData(snapshot.app)
-        coordinator.restoreExtras(snapshot.brain, snapshot.recap)
-        snapshot.settings?.let {
-            visualizer.restore(it.visualizer)
-            store.importMissing(it.folders, it.passwords)
-            if (snapshot.missing.isEmpty() && it.plugins.isNotEmpty()) {
-                val ids = it.plugins.filter { p -> p.enabled }.map { p -> p.id }
-                if (it.selection.audio.all(ids::contains) && (it.selection.video == null || it.selection.video in ids)) {
-                    registry.select(it.selection)
+        fun install() {
+            val pending = consent.value ?: return
+            if (!checking.compareAndSet(false, true)) return
+            viewModelScope.launch {
+                try {
+                    val installed = installer.install(pending)
+                    accounts.replaced(installed.id)
+                    review.value = review.value?.let { it.copy(missing = it.missing - installed.id) }
+                    accounts.refresh(installed.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    unavailable.value += pending.pack.manifest.id
+                } finally {
+                    consent.value = null
+                    checking.value = false
                 }
             }
         }
+
+        private val resolver = context.contentResolver
+        val status = MutableStateFlow(0)
+        val review = MutableStateFlow<Review?>(null)
+
+        private fun runTransfer(
+            password: CharArray = charArrayOf(),
+            action: suspend () -> Unit,
+        ) {
+            if (status.value == R.string.library_backup_busy) return
+            status.value = R.string.library_backup_busy
+            review.value = null
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    check(!coordinator.isRunning)
+                    action()
+                    status.value = if (review.value == null) R.string.library_backup_done else 0
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    status.value = R.string.library_backup_invalid
+                } finally {
+                    password.fill('\u0000')
+                }
+            }
+        }
+
+        val folders = store.folders
+
+        fun export(
+            uri: Uri,
+            password: CharArray,
+            selected: Set<String>,
+        ) = runTransfer(password) {
+            val folders = store.folders.first()
+            val credentials =
+                if (password.isEmpty()) {
+                    emptyMap()
+                } else {
+                    folders
+                        .filter { it.kind == MusicFolderKind.SMB && !it.guest && it.id in selected }
+                        .associate { it.id to store.access(it.id, it.revision).secrets.password }
+                }
+            val plugins = registry.state.value
+            val settings =
+                TransferSettings(
+                    folders,
+                    credentials,
+                    visualizer.snapshot(),
+                    plugins.selection,
+                    plugins.plugins.map { PluginRecord(it.id, it.manifest.versionCode, it.signerFingerprint, it.enabled) },
+                )
+            val (brain, recap) = coordinator.snapshotExtras()
+            val entries =
+                mapOf(
+                    "app_data.json" to backup.snapshotJson().encodeToByteArray(),
+                    "music_brain.json" to brain,
+                    "recap_stats.json" to recap,
+                    "library.json" to Json.encodeToString(settings).encodeToByteArray(),
+                )
+            require(entries.values.sumOf { it?.size?.toLong() ?: 0L } <= LIMIT)
+            val stream = ByteArrayOutputStream()
+            ZipOutputStream(stream).use { zip ->
+                entries.forEach { (name, bytes) ->
+                    if (bytes != null) {
+                        zip.putNextEntry(ZipEntry(name))
+                        zip.write(bytes)
+                        zip.closeEntry()
+                    }
+                }
+            }
+            val raw = stream.toByteArray()
+            val output = if (password.isEmpty()) raw else PortableArchive.seal(raw, password)
+            require(output.size <= LIMIT)
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(output) }
+        }
+
+        fun inspect(
+            uri: Uri,
+            password: CharArray,
+        ) = runTransfer(password) {
+            unavailable.value = emptySet()
+            val bytes = requireNotNull(resolver.openInputStream(uri)).use { it.bounded(LIMIT) }
+            val encrypted = PortableArchive.encrypted(bytes)
+            val raw = if (encrypted) PortableArchive.open(bytes, password) else bytes
+            val entries = mutableMapOf<String, ByteArray>()
+            if (raw.first() == 'P'.code.toByte()) {
+                ZipInputStream(raw.inputStream()).use { zip ->
+                    var remaining = LIMIT
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        require(entries.size < 16 && entry.name !in entries)
+                        val payload = zip.bounded(remaining)
+                        remaining -= payload.size
+                        entries[entry.name] = payload
+                    }
+                }
+            } else {
+                entries["app_data.json"] = raw
+            }
+            val app = backup.reviewJson(entries.getValue("app_data.json").decodeToString())
+            val settings = entries["library.json"]?.let { Json.decodeFromString<TransferSettings>(it.decodeToString()) }
+            settings?.let {
+                require(it.plugins.distinctBy { p -> p.id }.size == it.plugins.size)
+                require(it.folders.all { f -> f.isValid() } && it.folders.distinctBy { f -> f.id }.size == it.folders.size)
+                require(it.passwords.keys.all { id -> encrypted && it.folders.any { f -> f.id == id && f.kind == MusicFolderKind.SMB } })
+            }
+            val missing =
+                settings
+                    ?.plugins
+                    .orEmpty()
+                    .filterNot { record ->
+                        registry.state.value.plugins.any {
+                            it.id == record.id && it.signerFingerprint == record.signer &&
+                                it.manifest.versionCode >= record.version
+                        }
+                    }.map { it.id }
+            entries["recap_stats.json"]?.let { requireNotNull(RecapBackup.decode(it)) }
+            review.value = Review(app, settings, missing, entries["music_brain.json"], entries["recap_stats.json"])
+        }
+
+        fun restore(snapshot: Review) =
+            runTransfer {
+                val original = registry.state.value
+                val (brain, recap) = coordinator.snapshotExtras()
+                try {
+                    backup.guardedImport(snapshot.app) {
+                        snapshot.settings?.let {
+                            visualizer.restore(it.visualizer)
+                            store.importMissing(it.folders, it.passwords)
+                            if (snapshot.missing.isEmpty() && it.plugins.isNotEmpty()) {
+                                val ids = it.plugins.filter { p -> p.enabled }.map { p -> p.id }
+                                if (it.selection.audio.all(ids::contains) && (it.selection.video == null || it.selection.video in ids)) {
+                                    registry.restoreSelection(it.selection, it.plugins.associate { p -> p.id to (p.signer to p.enabled) })
+                                }
+                            }
+                        }
+                        coordinator.restoreExtras(snapshot.brain, snapshot.recap)
+                    }
+                } catch (failure: Throwable) {
+                    withContext(NonCancellable) {
+                        runCatching {
+                            registry.restoreSelection(
+                                original.selection,
+                                original.plugins.associate { p ->
+                                    p.id to
+                                        (p.signerFingerprint to p.enabled)
+                                },
+                            )
+                        }
+                        runCatching { coordinator.restoreExtras(brain, recap) }
+                    }
+                    throw failure
+                }
+            }
     }
-}

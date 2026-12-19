@@ -54,6 +54,19 @@ class MergedLibraryPagingSourceTest {
 
     private suspend fun MergedLibraryPagingSource.next(key: Int) = load(PagingSource.LoadParams.Append(key, 30, false))
 
+    @Test fun albumsAndArtistsStayInTheirOwnSections() =
+        runTest {
+            for ((section, kind) in listOf("albums" to EntityKind.ALBUM, "artists" to EntityKind.ARTIST)) {
+                val paging =
+                    source(section) { _, _ ->
+                        Result.success(page(playlist("same"), EntityRef(EntityKind.ARTIST, "same"), EntityRef(EntityKind.ALBUM, "same")))
+                    }
+                val first = paging.first() as PagingSource.LoadResult.Page
+                assertThat(first.data.map { it.item.entity.kind }).containsExactly(kind, kind)
+                assertThat(first.data.map { it.key }.distinct()).hasSize(2)
+            }
+        }
+
     @Test fun allProvidersAppearAndIdenticalIdsKeepTheirOwners() =
         runTest {
             val requests = mutableListOf<String>()

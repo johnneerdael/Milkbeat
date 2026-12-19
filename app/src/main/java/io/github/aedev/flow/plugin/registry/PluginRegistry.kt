@@ -216,6 +216,22 @@ class PluginRegistry
                 withContext(Dispatchers.IO) { File(root, id).deleteRecursively() }
             }
 
+        internal suspend fun restoreSelection(
+            selection: ProviderSelection,
+            states: Map<String, Pair<String, Boolean>>,
+        ) = mutex.withLock {
+            update { current ->
+                require(states.all { (id, state) -> current.plugins.any { it.id == id && it.signerFingerprint == state.first } })
+                current.copy(
+                    selection = selection,
+                    plugins =
+                        current.plugins.map { plugin ->
+                            states[plugin.id]?.let { plugin.copy(enabled = it.second) } ?: plugin
+                        },
+                )
+            }
+        }
+
         suspend fun select(selection: ProviderSelection) = mutex.withLock { update { it.copy(selection = selection) } }
 
         /** Commits the approved origin after the plugin has confirmed and saved its row. */

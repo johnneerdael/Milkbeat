@@ -76,8 +76,8 @@ Library opens on **All sources**. Select a service or music folder to narrow the
 ### Moving to another TV
 
 1. Open **Library → Master Backup**. Choose **Export backup** and select a writable destination with Android's document picker. The ZIP includes playlists, favorites, history, supported app settings, visualizer preferences, folder definitions, plugin references and provider order. Keep it private. It can reveal server names, usernames and listening history.
-2. To carry SMB passwords, enable encryption and enter a passphrase of at least 12 characters before exporting. Keep the passphrase separately. The encrypted file uses the .mbk extension.
-3. On the new TV enter the passphrase for an encrypted backup, then choose **Review backup**. Older master ZIP and app JSON files have fewer settings. Check the item counts and missing plugins before choosing **Restore**. Back up the destination first. Search history and settings can change.
+2. To carry SMB passwords, enable encryption, select each share to include and enter a passphrase of at least 12 characters before exporting. Keep the passphrase separately. Both formats use .mbk so TV pickers return the file instead of opening the ZIP. The encrypted filename includes “encrypted”.
+3. On the new TV select **Encrypted import or export** and enter the passphrase for an encrypted backup, then choose **Review backup**. Older master ZIP and app JSON files have fewer settings. Check the item counts and missing plugins before choosing **Restore**. Back up the destination first. Search history and settings can change.
 4. Existing folders with matching IDs stay intact. Grant local storage access again, reconnect accounts and supply credentials for other network protocols. Install missing plugins through the trusted plugin catalog. Playback order requires compatible plugins. A restored plugin reference does not establish a working session.
 
 ![Library with a chip for each signed-in provider, then Folders, History, Watch later and Playlists](images/library-beatport.png)

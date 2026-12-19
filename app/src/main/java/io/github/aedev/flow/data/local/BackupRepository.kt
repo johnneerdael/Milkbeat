@@ -13,6 +13,7 @@ import dagger.hilt.android.EntryPointAccessors
 import io.github.aedev.flow.BuildConfig
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.audio.eq.EqStateJson
+import io.github.aedev.flow.data.folders.musicFolderData
 import io.github.aedev.flow.data.local.entity.NoteEntity
 import io.github.aedev.flow.data.local.entity.PlaylistEntity
 import io.github.aedev.flow.data.local.entity.PlaylistVideoCrossRef
@@ -1916,10 +1917,47 @@ class BackupRepository(
     internal suspend fun snapshotJson(): String = gson.toJson(buildBackupData())
 
     internal fun reviewJson(json: String): BackupData {
-        val root = com.google.gson.JsonParser.parseString(json).asJsonObject
+        val root =
+            com.google.gson.JsonParser
+                .parseString(json)
+                .asJsonObject
         require(root.has("version") && root.get("version").asInt in 1..2)
         require(listOf("playlists", "viewHistory", "likedVideos", "settings").any(root::has))
         return requireNotNull(parseBackupJson(json))
+    }
+
+    internal suspend fun guardedImport(
+        app: BackupData,
+        extras: suspend () -> Unit,
+    ) {
+        val stores =
+            with(context) {
+                listOf(
+                    playerPreferencesDataStore,
+                    dataStore,
+                    searchDataStore,
+                    subscriptionsDataStore,
+                    likedVideosDataStore,
+                    visualizerDataStore,
+                    musicFolderData,
+                )
+            }
+        val previous = stores.associateWith { it.data.first() }
+        val eq = equalizer.exportJson()
+        try {
+            database.withTransaction {
+                importBackupData(app)
+                extras()
+            }
+        } catch (failure: Throwable) {
+            withContext(kotlinx.coroutines.NonCancellable) {
+                previous.forEach { (store, snapshot) ->
+                    runCatching { store.updateData { snapshot } }.onFailure(failure::addSuppressed)
+                }
+                runCatching { equalizer.importJson(eq) }.onFailure(failure::addSuppressed)
+            }
+            throw failure
+        }
     }
 
     internal suspend fun importBackupData(backupData: BackupData) {

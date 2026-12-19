@@ -5,25 +5,32 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.backup.LibraryTransferModel
+import io.github.aedev.flow.data.folders.MusicFolderKind
 import io.github.aedev.flow.ui.tv.components.TvButton
 import io.github.aedev.flow.ui.tv.components.TvFilterChip
+import io.github.aedev.flow.ui.tv.components.TvSearchField
 import io.github.aedev.flow.ui.tv.screens.settings.consentItems
-import nl.neerdael.milkbeat.catalog.ProviderAccount
 import io.github.aedev.flow.ui.tv.theme.LocalTvDimens
+import kotlinx.coroutines.launch
+import nl.neerdael.milkbeat.catalog.ProviderAccount
 
 @Composable
-internal fun LibraryTransfer(signIn: (String, String) -> Unit, vm: LibraryTransferModel = hiltViewModel()) {
+internal fun LibraryTransfer(
+    signIn: (String, String) -> Unit,
+    vm: LibraryTransferModel = hiltViewModel(),
+) {
     val consent by vm.consent.collectAsStateWithLifecycle()
     val checking by vm.checking.collectAsStateWithLifecycle()
     val unavailable by vm.unavailable.collectAsStateWithLifecycle()
@@ -31,20 +38,40 @@ internal fun LibraryTransfer(signIn: (String, String) -> Unit, vm: LibraryTransf
     val accounts by vm.accounts.accounts.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     val preview by vm.review.collectAsStateWithLifecycle()
+    val folders by vm.folders.collectAsStateWithLifecycle(emptyList())
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(installed, status) {
+        installed.plugins.filter { it.enabled && it.manifest.signIn.isNotEmpty() }.forEach { plugin ->
+            launch {
+                try {
+                    vm.accounts.refresh(plugin.id)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Keep existing sessions intact when offline.
+                }
+            }
+        }
+    }
+    val focus = LocalFocusManager.current
     var password by remember { mutableStateOf("") }
     var encrypted by remember { mutableStateOf(false) }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null && (!encrypted || password.length >= 12)) {
-            vm.export(uri, if (encrypted) password.toCharArray() else charArrayOf())
+    val save =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+            if (uri != null && (!encrypted || password.length >= 12)) {
+                vm.export(uri, if (encrypted) password.toCharArray() else charArrayOf(), selected)
+            }
+            password = ""
         }
-        password = ""
-    }
-    val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.inspect(uri, password.toCharArray())
-        password = ""
-    }
-    LazyColumn(contentPadding = PaddingValues(horizontal = LocalTvDimens.current.overscanHorizontal),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val load =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) vm.inspect(uri, password.toCharArray())
+            password = ""
+        }
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = LocalTvDimens.current.overscanHorizontal),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         if (checking) {
             item { Text(stringResource(R.string.library_backup_busy)) }
             return@LazyColumn
@@ -55,16 +82,36 @@ internal fun LibraryTransfer(signIn: (String, String) -> Unit, vm: LibraryTransf
         }
         if (status != 0) item { Text(stringResource(status)) }
         if (status != R.string.library_backup_busy && preview == null) {
-            item { TvFilterChip(stringResource(R.string.library_portable), encrypted, { encrypted = !encrypted }) }
             item {
-                OutlinedTextField(password, { password = it }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    label = { Text(stringResource(R.string.library_passphrase)) })
+                TvFilterChip(stringResource(R.string.library_portable), encrypted, {
+                    encrypted = !encrypted
+                    password = ""
+                })
+            }
+            if (encrypted) {
+                items(folders.filter { it.kind == MusicFolderKind.SMB && !it.guest }, key = { it.id }) { folder ->
+                    TvFilterChip(stringResource(R.string.library_include_password, folder.name), folder.id in selected, {
+                        selected = if (folder.id in selected) selected - folder.id else selected + folder.id
+                    })
+                }
+            }
+            if (encrypted) {
+                item {
+                    TvSearchField(
+                        password,
+                        { password = it },
+                        { focus.moveFocus(FocusDirection.Down) },
+                        modifier = Modifier.fillMaxWidth(),
+                        secure = true,
+                        imeAction = ImeAction.Done,
+                        placeholder = stringResource(R.string.library_passphrase),
+                    )
+                }
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TvButton(stringResource(R.string.library_export_file), {
-                        save.launch(if (encrypted) "Milkbeat.mbk" else "Milkbeat.zip")
+                        save.launch(if (encrypted) "Milkbeat-encrypted.mbk" else "Milkbeat.mbk")
                     }, enabled = if (encrypted) password.length >= 12 else password.isEmpty())
                     TvButton(stringResource(R.string.library_import_file), { load.launch(arrayOf("*/*")) })
                 }
@@ -72,11 +119,45 @@ internal fun LibraryTransfer(signIn: (String, String) -> Unit, vm: LibraryTransf
         }
         preview?.let { data ->
             item {
-                Text(stringResource(R.string.library_backup_summary, data.app.playlists.orEmpty().size,
-                    data.app.likedVideos.orEmpty().size, data.app.viewHistory.orEmpty().size))
+                Text(
+                    stringResource(
+                        R.string.library_backup_summary,
+                        data.app.playlists
+                            .orEmpty()
+                            .size,
+                        data.app.likedVideos
+                            .orEmpty()
+                            .size,
+                        data.app.viewHistory
+                            .orEmpty()
+                            .size,
+                    ),
+                )
             }
-            item { Text(stringResource(R.string.library_plugins_review, data.settings?.folders.orEmpty().size,
-                data.settings?.plugins.orEmpty().size)) }
+            item {
+                Text(
+                    stringResource(
+                        R.string.library_plugins_review,
+                        data.settings
+                            ?.folders
+                            .orEmpty()
+                            .size,
+                        data.settings
+                            ?.plugins
+                            .orEmpty()
+                            .size,
+                    ),
+                )
+            }
+            items(data.settings?.plugins.orEmpty()) { plugin ->
+                Text(
+                    stringResource(
+                        if (plugin.enabled) R.string.library_enabled_plugin else R.string.library_disabled_plugin,
+                        plugin.id,
+                        plugin.version,
+                    ),
+                )
+            }
             items(data.missing) { id ->
                 if (id in unavailable) Text(stringResource(R.string.library_provider_unavailable, id))
                 TvButton(stringResource(R.string.library_missing_plugin, id), { vm.fetchPlugin(id) })
@@ -91,10 +172,14 @@ internal fun LibraryTransfer(signIn: (String, String) -> Unit, vm: LibraryTransf
         installed.plugins.filter { it.enabled && it.manifest.signIn.isNotEmpty() }.forEach { plugin ->
             item("account:" + plugin.id) {
                 val signed = accounts[plugin.id] is ProviderAccount.SignedIn
-                Text(plugin.manifest.name + " · " + stringResource(
-                    if (signed) R.string.tv_plugins_signed_in else R.string.tv_plugins_not_signed_in))
-                if (!signed) plugin.manifest.signIn.forEach { method ->
-                    TvButton(method.label, { signIn(plugin.id, method.id) })
+                Text(
+                    plugin.manifest.name + " · " +
+                        stringResource(if (signed) R.string.tv_plugins_signed_in else R.string.tv_plugins_not_signed_in),
+                )
+                if (!signed) {
+                    plugin.manifest.signIn.forEach { method ->
+                        TvButton(method.label, { signIn(plugin.id, method.id) })
+                    }
                 }
             }
         }

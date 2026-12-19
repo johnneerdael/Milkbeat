@@ -350,7 +350,10 @@
     <string name="tv_library_playlists">Playlists</string>
     <string name="library_liked_songs">Liked songs</string>
     <string name="library_passphrase">Passphrase (12+ characters for encrypted export)</string>
-    <string name="library_portable">Encrypt backup and include SMB passwords</string>
+    <string name="library_portable">Encrypted import or export</string>
+    <string name="library_include_password">Include SMB password for %1$s</string>
+    <string name="library_enabled_plugin">%1$s · build %2$d · enabled</string>
+    <string name="library_disabled_plugin">%1$s · build %2$d · disabled</string>
     <string name="library_plugins_review">%1$d folders · %2$d plugins. Reconnect accounts in Settings. Reauthorize local folders on this TV.</string>
     <string name="library_missing_plugin">%1$s · Review catalog installation</string>
     <string name="library_backup_busy">Processing backup…</string>

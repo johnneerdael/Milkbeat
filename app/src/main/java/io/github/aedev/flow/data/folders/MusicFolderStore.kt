@@ -20,7 +20,7 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.musicFolderData by safePreferencesDataStore(name = "music_folders")
+internal val Context.musicFolderData by safePreferencesDataStore(name = "music_folders")
 
 @Singleton
 class MusicFolderStore internal constructor(
@@ -79,7 +79,10 @@ class MusicFolderStore internal constructor(
         }
     }
 
-    internal suspend fun importMissing(folders: List<MusicFolder>, passwords: Map<String, String>) {
+    internal suspend fun importMissing(
+        folders: List<MusicFolder>,
+        passwords: Map<String, String>,
+    ) {
         require(folders.all { it.isValid() } && folders.distinctBy { it.id }.size == folders.size)
         val sealed = passwords.mapValues { seal(it.value) }
         data.edit { prefs ->
