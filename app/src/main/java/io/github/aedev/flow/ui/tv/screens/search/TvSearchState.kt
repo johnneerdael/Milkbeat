@@ -1,8 +1,8 @@
 package io.github.aedev.flow.ui.tv.screens.search
 
 import io.github.aedev.flow.data.catalog.MusicSource
-import io.github.aedev.flow.ui.screens.music.extendedBy
-import io.github.aedev.flow.ui.screens.music.withPage
+import io.github.aedev.flow.data.catalog.extendedBy
+import io.github.aedev.flow.data.catalog.withPage
 import nl.neerdael.milkbeat.catalog.CollectionBlock
 import nl.neerdael.milkbeat.catalog.CollectionLayout
 import nl.neerdael.milkbeat.catalog.FilterOption

@@ -11,13 +11,13 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.aedev.flow.data.catalog.extendedBy
+import io.github.aedev.flow.data.catalog.withPage
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.paging.PluginPagingSource
 import io.github.aedev.flow.plugin.catalog.PluginMetadataProvider
 import io.github.aedev.flow.plugin.catalog.ScopedPluginCatalog
 import io.github.aedev.flow.plugin.catalog.listenerMessage
-import io.github.aedev.flow.ui.screens.music.extendedBy
-import io.github.aedev.flow.ui.screens.music.withPage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext

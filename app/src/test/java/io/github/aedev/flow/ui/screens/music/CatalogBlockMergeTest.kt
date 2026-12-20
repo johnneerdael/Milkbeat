@@ -1,6 +1,8 @@
 package io.github.aedev.flow.ui.screens.music
 
 import com.google.common.truth.Truth.assertThat
+import io.github.aedev.flow.data.catalog.extendedBy
+import io.github.aedev.flow.data.catalog.withPage
 import nl.neerdael.milkbeat.catalog.CollectionBlock
 import nl.neerdael.milkbeat.catalog.CollectionLayout
 import nl.neerdael.milkbeat.catalog.EntityKind

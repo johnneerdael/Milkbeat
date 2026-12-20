@@ -1,4 +1,4 @@
-package io.github.aedev.flow.ui.screens.music
+package io.github.aedev.flow.ui.components.music
 
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -9,6 +9,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.aedev.flow.data.catalog.CatalogPlayback
 import io.github.aedev.flow.data.catalog.MusicSource
+import io.github.aedev.flow.data.catalog.withPage
 import io.github.aedev.flow.data.library.catalog.LocalCatalogProvider
 import io.github.aedev.flow.data.library.catalog.LocalLibraryEmptyException
 import io.github.aedev.flow.data.music.model.MusicTrack

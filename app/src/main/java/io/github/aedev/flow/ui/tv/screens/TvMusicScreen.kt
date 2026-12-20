@@ -30,8 +30,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.catalog.MusicSource
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.ui.components.music.MusicHomeFeedViewModel
+import io.github.aedev.flow.ui.components.music.sharedHomeFeed
 import io.github.aedev.flow.ui.screens.folders.LibraryScanViewModel
-import io.github.aedev.flow.ui.screens.music.MusicHomeFeedViewModel
 import io.github.aedev.flow.ui.screens.music.ProviderNoticeViewModel
 import io.github.aedev.flow.ui.tv.catalog.TvCatalogActions
 import io.github.aedev.flow.ui.tv.catalog.TvCatalogFilterChips
@@ -70,11 +71,7 @@ fun TvMusicScreen(
         return
     }
     states.SaveableStateProvider(source?.key ?: NO_SOURCE_KEY) {
-        val viewModel =
-            hiltViewModel<MusicHomeFeedViewModel, MusicHomeFeedViewModel.Factory>(
-                key = "music-feed:${source?.key ?: NO_SOURCE_KEY}",
-                creationCallback = { factory -> factory.create(source) },
-            )
+        val viewModel = sharedHomeFeed(source, "music-feed:${source?.key ?: NO_SOURCE_KEY}")
         val noticeViewModel =
             hiltViewModel<ProviderNoticeViewModel, ProviderNoticeViewModel.Factory>(
                 key = "provider-notice:${source?.key ?: NO_SOURCE_KEY}",

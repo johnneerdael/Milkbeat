@@ -1,4 +1,4 @@
-package io.github.aedev.flow.ui.screens.music
+package io.github.aedev.flow.data.catalog
 
 import nl.neerdael.milkbeat.catalog.CollectionBlock
 import nl.neerdael.milkbeat.catalog.CollectionLayout

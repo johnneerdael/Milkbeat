@@ -5,16 +5,16 @@ import io.github.aedev.flow.data.folders.MusicFolderKind
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
 
-/** Watch history owns ordering and deletions. Music history retains the playback descriptor. */
-internal fun recentSongs(
-    recent: List<MusicTrack>,
-    playback: List<MusicTrack>,
+/** Likes and watch history own ordering and deletions. Favorites and playback history retain the descriptors. */
+internal fun sourceSongs(
+    entries: List<MusicTrack>,
+    retained: List<MusicTrack>,
     folders: List<MusicFolder>,
     filter: String?,
 ): List<MusicTrack> {
-    val byId = playback.associateBy { it.videoId }
+    val byId = retained.associateBy { it.videoId }
     val folder = folders.firstOrNull { it.id == filter }
-    return recent
+    return entries
         .map { track ->
             val saved = byId[track.videoId]
             if (track.provider == null && saved != null && saved.title == track.title && saved.artist == track.artist) saved else track

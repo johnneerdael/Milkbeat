@@ -49,6 +49,7 @@ internal class TvMergedLibraryViewModel
         likes: LikedVideosRepository,
     ) : ViewModel() {
         val playbackHistory = music.history
+        val favorites = music.favorites
 
         @OptIn(ExperimentalCoroutinesApi::class)
         fun folderPages(folder: io.github.aedev.flow.data.folders.MusicFolder) =

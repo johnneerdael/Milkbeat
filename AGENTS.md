@@ -874,6 +874,8 @@ PowerVR field confirmation (2026-10-18): the reporter confirmed the original AFT
   `--tests '*TvTabTest' --tests '*TvTabNavigatorTest' --tests '*TvPluginsFocusTest'`. Focused regressions: `./gradlew
   :app:testGithubDebugUnitTest --tests '*MusicSourcesTest' --tests '*TvMusicTabsStateTest'
   --tests '*TvSearchViewModelTest' --tests '*MusicHomeFeedViewModelTest'`.
+- Music and Library obtain `MusicHomeFeedViewModel` through `sharedHomeFeed` in `ui/components/music/`.
+  Keep separate keys for Music's selected filter and Library's unfiltered suggestions.
 - `MusicHomeFeedViewModel` owns Home catalog requests, separately from playback. Its state is
   collected only by `TvMusicScreen` using `collectAsStateWithLifecycle` for its music tab.
   Automatic first-page retries wait for a state subscriber after backoff; preserve that lifecycle

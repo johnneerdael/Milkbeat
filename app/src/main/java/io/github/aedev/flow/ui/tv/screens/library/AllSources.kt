@@ -19,8 +19,8 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.paging.pagedItems
 import io.github.aedev.flow.plugin.catalog.toMusicTrack
 import io.github.aedev.flow.plugin.catalog.trackDescriptor
-import io.github.aedev.flow.ui.screens.music.MusicHomeFeedState
-import io.github.aedev.flow.ui.screens.music.MusicHomeFeedViewModel
+import io.github.aedev.flow.ui.components.music.MusicHomeFeedState
+import io.github.aedev.flow.ui.components.music.sharedHomeFeed
 import io.github.aedev.flow.ui.tv.components.*
 import io.github.aedev.flow.ui.tv.focus.ProvideTvColumnPivot
 import io.github.aedev.flow.ui.tv.focus.tvInitialFocus
@@ -78,11 +78,7 @@ private fun MusicHomeFeedState.items() = MetadataPage("home", blocks).pagedItems
 @Composable
 private fun homeShelf(shelf: TvMergedLibraryViewModel.Shelf): HomeShelf {
     val source = if (shelf.id == MusicSource.Local.providerId) MusicSource.Local else MusicSource.Plugin(shelf.id)
-    val owner =
-        hiltViewModel<MusicHomeFeedViewModel, MusicHomeFeedViewModel.Factory>(
-            key = "library-home:${source.key}",
-            creationCallback = { it.create(source) },
-        )
+    val owner = sharedHomeFeed(source, "library-home:${source.key}")
     val state by owner.state.collectAsStateWithLifecycle()
     LaunchedEffect(owner) { owner.load() }
     return HomeShelf(shelf.id, shelf.label, state)
@@ -154,12 +150,13 @@ internal fun AllSources(
                 .values
                 .toList(),
         )
+    val favorites by vm.favorites.collectAsStateWithLifecycle(emptyList())
     val tracks =
-        remember(local, saved, filter) {
-            combineRecordings(mergedLikedQueue(local.filter { filter == null || it.provider == filter }, saved))
+        remember(local, favorites, saved, filter, folders) {
+            combineRecordings(mergedLikedQueue(sourceSongs(local, favorites, folders, filter), saved))
         }
     val playback by vm.playbackHistory.collectAsStateWithLifecycle(emptyList())
-    val played = remember(recent, playback, folders, filter) { recentSongs(recent, playback, folders, filter) }
+    val played = remember(recent, playback, folders, filter) { sourceSongs(recent, playback, folders, filter) }
     ProvideTvColumnPivot {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item("filters") {

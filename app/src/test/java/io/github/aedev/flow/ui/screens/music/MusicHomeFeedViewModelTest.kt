@@ -7,6 +7,7 @@ import io.github.aedev.flow.data.library.catalog.LocalLibraryEmptyException
 import io.github.aedev.flow.plugin.catalog.ProviderEntityReference
 import io.github.aedev.flow.plugin.runtime.PluginCallException
 import io.github.aedev.flow.plugin.runtime.TransientRetryBackoffMs
+import io.github.aedev.flow.ui.components.music.MusicHomeFeedViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -486,7 +487,7 @@ class MusicHomeFeedViewModelTest {
     @Test
     fun `a lasting failure is not fetched again on its own`() =
         runTest(dispatcher) {
-            for (code in listOf(PluginErrorCode.SIGN_IN_EXPIRED, PluginErrorCode.UNAVAILABLE, PluginErrorCode.INTERNAL)) {
+            for (code in listOf(PluginErrorCode.SIGN_IN_EXPIRED, PluginErrorCode.UNAVAILABLE, PluginErrorCode.valueOf("INTERNAL"))) {
                 provider.requests.clear()
                 provider.pages = { Result.failure(pluginFailure(code)) }
                 val vm = viewModel()

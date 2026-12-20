@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.aedev.flow.data.catalog.CatalogPlayback
+import io.github.aedev.flow.data.catalog.extendedBy
+import io.github.aedev.flow.data.catalog.withPage
 import io.github.aedev.flow.data.library.catalog.LocalCatalogProvider
 import io.github.aedev.flow.data.library.catalog.LocalRef
 import io.github.aedev.flow.data.local.ChannelSubscription
