@@ -24,6 +24,27 @@ class PlaylistRepository(
     private val context: Context,
 ) {
     private val gson = Gson()
+    internal val restoreStore get() = context.playlistDataStore
+
+    internal suspend fun restoreSources(
+        favorites: List<MusicTrack>,
+        history: List<MusicTrack>,
+    ) {
+        restoreStore.edit { prefs ->
+            fun merge(
+                key: Preferences.Key<String>,
+                incoming: List<MusicTrack>,
+                limit: Int,
+            ) {
+                if (incoming.isEmpty()) return
+                val type = object : TypeToken<List<MusicTrack>>() {}.type
+                val existing = gson.fromJson<List<MusicTrack>>(prefs[key] ?: "[]", type).orEmpty()
+                prefs[key] = gson.toJson((incoming + existing).distinctBy { it.videoId }.take(limit))
+            }
+            merge(FAVORITES_KEY, favorites, Int.MAX_VALUE)
+            merge(HISTORY_KEY, history, 100)
+        }
+    }
 
     companion object {
         private val PLAYLISTS_KEY = stringPreferencesKey("playlists")

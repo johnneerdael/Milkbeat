@@ -9,6 +9,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.backup.BackupCoordinator
 import io.github.aedev.flow.data.backup.PortableArchive
+import io.github.aedev.flow.data.backup.PortableSong
+import io.github.aedev.flow.data.backup.sourcesFor
 import io.github.aedev.flow.data.folders.*
 import io.github.aedev.flow.data.library.index.LibraryScanJobs
 import io.github.aedev.flow.data.local.ReviewedAppData
@@ -51,6 +53,8 @@ internal data class TransferSettings(
     val visualizer: Map<String, String>,
     val selection: ProviderSelection,
     val plugins: List<PluginRecord>,
+    val favorites: List<PortableSong> = emptyList(),
+    val history: List<PortableSong> = emptyList(),
 )
 
 internal data class Review(
@@ -90,6 +94,7 @@ internal class LibraryTransferModel
     constructor(
         @ApplicationContext context: Context,
         private val backup: TransferPersistence,
+        private val music: io.github.aedev.flow.data.music.PlaylistRepository,
         private val scans: LibraryScanJobs,
         private val coordinator: BackupCoordinator,
         private val store: MusicFolderStore,
@@ -206,6 +211,7 @@ internal class LibraryTransferModel
                         .associate { it.id to store.access(it.id, it.revision).secrets.password }
                 }
             val plugins = registry.state.value
+            val app = ReviewedAppData(backup.snapshotJson())
             val settings =
                 TransferSettings(
                     folders,
@@ -213,11 +219,13 @@ internal class LibraryTransferModel
                     visualizer.snapshot(),
                     plugins.selection,
                     plugins.plugins.map { PluginRecord(it.id, it.manifest.versionCode, it.signerFingerprint, it.enabled) },
+                    app.likedVideos.sourcesFor(music.favorites.first()),
+                    app.viewHistory.sourcesFor(music.history.first()),
                 )
             val (brain, recap) = coordinator.snapshotExtras()
             val entries =
                 mapOf(
-                    "app_data.json" to backup.snapshotJson().encodeToByteArray(),
+                    "app_data.json" to app.json.encodeToByteArray(),
                     "music_brain.json" to brain,
                     "recap_stats.json" to recap,
                     "library.json" to Json.encodeToString(settings).encodeToByteArray(),
@@ -265,6 +273,9 @@ internal class LibraryTransferModel
             val app = ReviewedAppData(entries.getValue("app_data.json").decodeToString())
             val settings = entries["library.json"]?.let { Json.decodeFromString<TransferSettings>(it.decodeToString()) }
             settings?.let {
+                require(it.history.size <= 100)
+                require(app.likedVideos.sourcesFor(it.favorites.map(PortableSong::track)) == it.favorites)
+                require(app.viewHistory.sourcesFor(it.history.map(PortableSong::track)) == it.history)
                 require(it.plugins.distinctBy { p -> p.id }.size == it.plugins.size)
                 require(it.folders.all { f -> f.isValid() } && it.folders.distinctBy { f -> f.id }.size == it.folders.size)
                 require(it.passwords.keys.all { id -> encrypted && it.folders.any { f -> f.id == id && f.kind == MusicFolderKind.SMB } })
@@ -290,6 +301,7 @@ internal class LibraryTransferModel
                 try {
                     backup.guardedImport(snapshot.app) {
                         snapshot.settings?.let {
+                            music.restoreSources(it.favorites.map(PortableSong::track), it.history.map(PortableSong::track))
                             visualizer.restore(it.visualizer)
                             store.importMissing(it.folders, it.passwords)
                             if (snapshot.missing.isEmpty() && it.plugins.isNotEmpty()) {

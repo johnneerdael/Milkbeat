@@ -75,7 +75,7 @@ Search results stay above the on-screen keyboard while you type. Submit from the
 
 Library opens on **All sources**. Select a service or music folder to narrow the shelves. Recent listening, liked songs and suggestions are separate. The folder shelves use the local index. Let the first scan finish if a new share looks empty. Use **Folders** to browse directories directly.
 
-Older history entries may lack a source. They remain visible under **All sources** but do not appear under a service or folder filter.
+Backups carry the service and playback details for matching favorites and recent songs. Older likes and history entries may lack a source. They remain visible under **All sources** but do not appear under a service or folder filter.
 
 ### Moving to another TV
 

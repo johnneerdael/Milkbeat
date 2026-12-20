@@ -49,6 +49,7 @@ internal class TransferPersistence
         @ApplicationContext private val context: Context,
         private val repository: BackupRepository,
         private val player: PlayerPreferences,
+        private val music: io.github.aedev.flow.data.music.PlaylistRepository,
         private val database: AppDatabase,
         private val equalizer: EqualizerRepository,
     ) {
@@ -82,6 +83,7 @@ internal class TransferPersistence
                         visualizerDataStore,
                         musicFolderData,
                         player.restoreStore,
+                        music.restoreStore,
                     )
                 }
             val previous = stores.map { it.rollbackPoint() }
