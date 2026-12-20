@@ -2,11 +2,12 @@ package io.github.aedev.flow.data.local
 
 import android.content.Context
 import android.net.Uri
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.room.withTransaction
-import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.aedev.flow.data.audio.eq.EqualizerRepository
 import io.github.aedev.flow.data.folders.musicFolderData
-import io.github.aedev.flow.player.audio.AudioEffectsEntryPoint
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -37,11 +38,19 @@ internal class ReviewedAppData(
     val viewHistory = root["viewHistory"]?.jsonArray
 }
 
+internal suspend fun DataStore<Preferences>.rollbackPoint(): suspend () -> Unit {
+    val original = data.first()
+    return { updateData { original } }
+}
+
 internal class TransferPersistence
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
         private val repository: BackupRepository,
+        private val player: PlayerPreferences,
+        private val database: AppDatabase,
+        private val equalizer: EqualizerRepository,
     ) {
         // The existing import and export API takes a Uri. Never grant this private file to another process.
         private suspend fun <T> staging(action: suspend (File) -> T): T {
@@ -65,27 +74,31 @@ internal class TransferPersistence
         ) {
             val stores =
                 with(context) {
-                    listOf(dataStore, searchDataStore, subscriptionsDataStore, likedVideosDataStore, visualizerDataStore, musicFolderData)
+                    listOf(
+                        dataStore,
+                        searchDataStore,
+                        subscriptionsDataStore,
+                        likedVideosDataStore,
+                        visualizerDataStore,
+                        musicFolderData,
+                        player.restoreStore,
+                    )
                 }
-            val previous = stores.associateWith { it.data.first() }
-            val player = PlayerPreferences(context)
-            val preferences = player.getExportData()
-            val equalizer = EntryPointAccessors.fromApplication(context, AudioEffectsEntryPoint::class.java).equalizerRepository()
+            val previous = stores.map { it.rollbackPoint() }
             val eq = equalizer.exportJson()
             try {
                 staging { file ->
                     file.writeText(app.json)
-                    AppDatabase.getDatabase(context).withTransaction {
+                    database.withTransaction {
                         repository.importData(Uri.fromFile(file)).getOrThrow()
                         extras()
                     }
                 }
             } catch (failure: Throwable) {
                 withContext(NonCancellable) {
-                    previous.forEach { (store, snapshot) ->
-                        runCatching { store.updateData { snapshot } }.onFailure(failure::addSuppressed)
+                    previous.forEach { rollback ->
+                        runCatching { rollback() }.onFailure(failure::addSuppressed)
                     }
-                    runCatching { player.restoreData(preferences) }.onFailure(failure::addSuppressed)
                     runCatching { equalizer.importJson(eq) }.onFailure(failure::addSuppressed)
                 }
                 throw failure

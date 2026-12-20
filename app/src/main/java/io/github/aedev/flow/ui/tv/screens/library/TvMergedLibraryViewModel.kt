@@ -94,7 +94,7 @@ internal class TvMergedLibraryViewModel
 
         @OptIn(ExperimentalCoroutinesApi::class)
         val homes =
-            combine(registry.state, indexed.account, generation) { state, revision, epoch ->
+            combine(registry.state, indexed.account, generation, accounts.accounts) { state, revision, epoch, identities ->
                 Triple(
                     state.plugins.filter {
                         it.enabled && MetadataSurface.HOME in
@@ -102,7 +102,7 @@ internal class TvMergedLibraryViewModel
                                 ?.surfaces
                                 .orEmpty()
                     },
-                    revision,
+                    revision to identities,
                     epoch,
                 )
             }.distinctUntilChanged()
@@ -130,7 +130,7 @@ internal class TvMergedLibraryViewModel
                             }
                         }
                     }
-                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), emptyList())
 
         val albums = pages("albums")
         val artists = pages("artists")
