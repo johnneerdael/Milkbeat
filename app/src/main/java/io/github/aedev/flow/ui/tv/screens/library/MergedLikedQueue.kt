@@ -16,6 +16,7 @@ private data class LikedSong(
 internal fun mergedLikedQueue(
     local: List<MusicTrack>,
     remote: List<ProviderLibraryItem>,
+    scopeProviders: Boolean = false,
 ): List<MusicTrack> {
     val songs =
         local.map { track ->
@@ -33,7 +34,7 @@ internal fun mergedLikedQueue(
             .keys
     return unique.map { song ->
         val track = song.track
-        if (track.videoId in collisions && track.descriptor != null && song.provider != null) {
+        if ((scopeProviders || track.videoId in collisions) && track.descriptor != null && song.provider != null) {
             track.copy(videoId = ProviderEntityReference.encode(song.provider, song.ref))
         } else {
             track

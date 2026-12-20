@@ -133,7 +133,12 @@ internal fun AllSources(
                         .map { source to it }
                 },
         ).distinctBy { it.first.id to it.second.entity }
-    val suggested = mergedLikedQueue(discovery.mapNotNull { (source, item) -> item.track?.toMusicTrack(source.id) }, emptyList())
+    val suggested =
+        mergedLikedQueue(
+            discovery.mapNotNull { (source, item) -> item.track?.toMusicTrack(source.id) },
+            emptyList(),
+            scopeProviders = true,
+        )
     val suggestions = stringResource(R.string.library_discovery)
     val indexedItems =
         sources
@@ -153,10 +158,13 @@ internal fun AllSources(
     val favorites by vm.favorites.collectAsStateWithLifecycle(emptyList())
     val tracks =
         remember(local, favorites, saved, filter, folders) {
-            combineRecordings(mergedLikedQueue(sourceSongs(local, favorites, folders, filter), saved))
+            combineRecordings(mergedLikedQueue(sourceSongs(local, favorites, folders, filter), saved, scopeProviders = true))
         }
     val playback by vm.playbackHistory.collectAsStateWithLifecycle(emptyList())
-    val played = remember(recent, playback, folders, filter) { sourceSongs(recent, playback, folders, filter) }
+    val played =
+        remember(recent, playback, folders, filter) {
+            mergedLikedQueue(sourceSongs(recent, playback, folders, filter), emptyList(), scopeProviders = true)
+        }
     ProvideTvColumnPivot {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item("filters") {

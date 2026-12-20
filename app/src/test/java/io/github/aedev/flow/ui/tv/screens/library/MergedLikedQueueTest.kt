@@ -47,6 +47,15 @@ class MergedLikedQueueTest {
         ).containsAtLeast("a", "b")
     }
 
+    @Test fun playbackIdentityIsStableAcrossIndependentServiceFilters() {
+        val first = mergedLikedQueue(emptyList(), listOf(song("a")), scopeProviders = true).single()
+        val second = mergedLikedQueue(emptyList(), listOf(song("b")), scopeProviders = true).single()
+        val both = mergedLikedQueue(emptyList(), listOf(song("a"), song("b")), scopeProviders = true)
+        assertThat(first.videoId).isNotEqualTo(second.videoId)
+        assertThat(both).containsExactly(first, second).inOrder()
+        assertThat(mergedLikedQueue(listOf(first), emptyList(), scopeProviders = true).single()).isEqualTo(first)
+    }
+
     @Test fun collidingTracksKeepBothOwnersAndRawDescriptors() {
         val queue = mergedLikedQueue(emptyList(), listOf(song("a"), song("b")))
         assertThat(queue.map { it.provider }).containsExactly("a", "b").inOrder()
