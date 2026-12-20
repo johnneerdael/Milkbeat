@@ -88,6 +88,12 @@ class LocalCatalogProvider
                 .distinctUntilChanged()
                 .flowOn(PerformanceDispatcher.diskIO)
 
+        // Keep every Room emission, including replacements that leave the count unchanged.
+        internal val trackChanges: Flow<Unit> =
+            flow { emitAll(dao.observeTrackCount()) }
+                .map { Unit }
+                .flowOn(PerformanceDispatcher.diskIO)
+
         val hasTracks: Flow<Boolean> =
             flow { emitAll(dao.observeTrackCount()) }
                 .map { it > 0 }

@@ -9,8 +9,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.paging.Pager
-import androidx.paging.PagingConfig
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import io.github.aedev.flow.R
@@ -160,7 +158,8 @@ internal fun AllSources(
         remember(local, saved, filter) {
             combineRecordings(mergedLikedQueue(local.filter { filter == null || it.provider == filter }, saved))
         }
-    val played = recent.filter { filter == null || it.provider == filter }.distinctBy { it.provider to it.videoId }
+    val playback by vm.playbackHistory.collectAsStateWithLifecycle(emptyList())
+    val played = remember(recent, playback, folders, filter) { recentSongs(recent, playback, folders, filter) }
     ProvideTvColumnPivot {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item("filters") {
@@ -200,13 +199,7 @@ internal fun AllSources(
                 }
             }
             items(folders.filter { filter == null || it.id == filter }, key = { "root:" + it.id }) { folder ->
-                val revision = homes.firstOrNull { it.id == vm.indexed.id }?.page
-                val songs =
-                    remember(folder, revision) {
-                        Pager(PagingConfig(pageSize = 50, enablePlaceholders = false)) {
-                            FolderSongsPagingSource { start, count -> vm.indexed.folderSongs(folder, start, count) }
-                        }.flow
-                    }.collectAsLazyPagingItems()
+                val songs = remember(folder) { vm.folderPages(folder) }.collectAsLazyPagingItems()
                 if (songs.itemCount == 0) {
                     if (filter == folder.id) {
                         TvButton(stringResource(R.string.library_browse_folder, folder.name), browse, Modifier.padding(padding))

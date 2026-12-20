@@ -63,6 +63,16 @@ internal data class Review(
 
 private const val LIMIT = 48 * 1024 * 1024
 
+internal fun exportSecret(
+    encrypted: Boolean?,
+    password: String,
+): CharArray? =
+    when (encrypted) {
+        false -> charArrayOf()
+        true -> password.takeIf { it.length >= 12 }?.toCharArray()
+        null -> null
+    }
+
 private fun InputStream.bounded(limit: Int): ByteArray {
     val out = ByteArrayOutputStream()
     val buffer = ByteArray(8192)

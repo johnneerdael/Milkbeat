@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
@@ -60,11 +61,20 @@ internal fun LibraryTransfer(
     }
     val focus = LocalFocusManager.current
     var password by remember { mutableStateOf("") }
-    var encrypted by remember { mutableStateOf(false) }
+    var encrypted by rememberSaveable { mutableStateOf(false) }
+    // Only the mode survives process death. A lost passphrase must never select plain export.
+    var pendingEncryption by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val save =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-            if (uri != null && (!encrypted || password.length >= 12)) {
-                vm.export(uri, if (encrypted) password.toCharArray() else charArrayOf(), selected)
+            val mode = pendingEncryption
+            pendingEncryption = null
+            if (uri != null) {
+                val secret = exportSecret(mode, password)
+                if (secret == null) {
+                    vm.status.value = R.string.master_backup_export_failed
+                } else {
+                    vm.export(uri, secret, selected)
+                }
             }
             password = ""
         }
@@ -116,6 +126,7 @@ internal fun LibraryTransfer(
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TvButton(stringResource(R.string.library_export_file), {
+                        pendingEncryption = encrypted
                         save.launch(if (encrypted) "Milkbeat-encrypted.mbk" else "Milkbeat.mbk")
                     }, enabled = if (encrypted) password.length >= 12 else password.isEmpty())
                     TvButton(stringResource(R.string.library_import_file), { load.launch(arrayOf("*/*")) })

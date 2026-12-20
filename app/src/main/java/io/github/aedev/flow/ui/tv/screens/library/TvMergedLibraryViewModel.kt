@@ -45,8 +45,19 @@ internal class TvMergedLibraryViewModel
         private val accounts: PluginAccounts,
         private val metadata: PluginMetadataProvider,
         playlists: PlaylistRepository,
+        music: io.github.aedev.flow.data.music.PlaylistRepository,
         likes: LikedVideosRepository,
     ) : ViewModel() {
+        val playbackHistory = music.history
+
+        @OptIn(ExperimentalCoroutinesApi::class)
+        fun folderPages(folder: io.github.aedev.flow.data.folders.MusicFolder) =
+            indexed.trackChanges.flatMapLatest {
+                Pager(PagingConfig(pageSize = 50, enablePlaceholders = false)) {
+                    FolderSongsPagingSource { start, count -> indexed.folderSongs(folder, start, count) }
+                }.flow
+            }
+
         val localPlaylists = playlists.getAllPlaylistsFlow()
         val localMusicPlaylists = playlists.getMusicPlaylistsFlow()
         val localLikedSongs = likes.getAllLikedVideos().map { songs -> songs.filter { it.isMusic }.map(LikedVideoInfo::toTvMusicTrack) }
