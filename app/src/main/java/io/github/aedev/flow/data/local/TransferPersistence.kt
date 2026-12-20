@@ -23,7 +23,11 @@ internal class ReviewedAppData(
     private val root = Json.parseToJsonElement(json).jsonObject
 
     init {
-        val version = root.getValue("version").jsonPrimitive.content.toInt()
+        val version =
+            root
+                .getValue("version")
+                .jsonPrimitive.content
+                .toInt()
         require(version in 1..2)
         require(listOf("playlists", "viewHistory", "likedVideos", "settings").any(root::containsKey))
     }
