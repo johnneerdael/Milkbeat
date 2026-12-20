@@ -19,6 +19,7 @@ import io.github.aedev.flow.plugin.catalog.toMusicTrack
 import io.github.aedev.flow.plugin.catalog.trackDescriptor
 import io.github.aedev.flow.ui.tv.components.*
 import io.github.aedev.flow.ui.tv.focus.ProvideTvColumnPivot
+import io.github.aedev.flow.ui.tv.focus.tvInitialFocus
 import io.github.aedev.flow.ui.tv.focus.tvRowFocus
 import io.github.aedev.flow.ui.tv.theme.LocalTvDimens
 import kotlinx.coroutines.CancellationException
@@ -55,6 +56,13 @@ internal fun combineRecordings(tracks: List<MusicTrack>): List<MusicTrack> {
     return result
 }
 
+private fun <T> alternate(groups: List<List<T>>): List<T> =
+    buildList {
+        repeat(groups.maxOfOrNull { it.size } ?: 0) { index ->
+            groups.forEach { group -> group.getOrNull(index)?.let { add(it) } }
+        }
+    }
+
 @Composable
 internal fun AllSources(
     recent: List<MusicTrack>,
@@ -64,6 +72,10 @@ internal fun AllSources(
     browse: () -> Unit,
     vm: TvMergedLibraryViewModel = hiltViewModel(),
 ) {
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    val returning = remember { opened }
+    LaunchedEffect(Unit) { opened = null }
+    val allFilter = stringResource(R.string.library_filter_all)
     val installed by vm.installedIdentity.collectAsStateWithLifecycle()
     LaunchedEffect(installed) { vm.open() }
     val homes by vm.homes.collectAsStateWithLifecycle()
@@ -90,15 +102,17 @@ internal fun AllSources(
             ?.options
             .orEmpty()
     val discovery =
-        sources
-            .filter { it.id != vm.indexed.id }
-            .flatMap { source ->
-                source.page
-                    ?.pagedItems()
-                    .orEmpty()
-                    .take(24)
-                    .map { source to it }
-            }.distinctBy { it.first.id to it.second.entity }
+        alternate(
+            sources
+                .filter { it.id != vm.indexed.id }
+                .map { source ->
+                    source.page
+                        ?.pagedItems()
+                        .orEmpty()
+                        .take(24)
+                        .map { source to it }
+                },
+        ).distinctBy { it.first.id to it.second.entity }
     val suggested = discovery.mapNotNull { (source, item) -> item.track?.toMusicTrack(source.id) }
     val suggestions = stringResource(R.string.library_discovery)
     val indexedItems =
@@ -108,7 +122,14 @@ internal fun AllSources(
             ?.pagedItems()
             .orEmpty()
             .distinctBy { it.entity }
-    val saved = liked.itemSnapshotList.items.filter { filter == null || it.provider.id == filter }
+    val saved =
+        alternate(
+            liked.itemSnapshotList.items
+                .filter { filter == null || it.provider.id == filter }
+                .groupBy { it.provider.id }
+                .values
+                .toList(),
+        )
     val tracks =
         remember(local, saved, filter) {
             combineRecordings(mergedLikedQueue(local.filter { filter == null || it.provider == filter }, saved))
@@ -118,7 +139,7 @@ internal fun AllSources(
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item("filters") {
                 LazyRow(Modifier.tvRowFocus(), contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item { TvFilterChip(title, filter == null, { filter = null }) }
+                    item { TvFilterChip(allFilter, filter == null, { filter = null }) }
                     items(providers, key = { it.id }) { p -> TvFilterChip(p.name, filter == p.id, { filter = p.id }) }
                     items(
                         homes.filter { home -> home.label != null && providers.none { it.id == home.id } },
@@ -129,7 +150,6 @@ internal fun AllSources(
                     items(folders, key = { "folder:" + it.id }) { folder ->
                         TvFilterChip(folder.name, filter == folder.id, { filter = folder.id })
                     }
-                    item { TvButton(stringResource(R.string.music_folders_library), browse) }
                 }
             }
             if (played.isNotEmpty()) {
@@ -168,7 +188,9 @@ internal fun AllSources(
                 }
                 val queue = songs
                 if (queue.isNullOrEmpty()) {
-                    TvButton(folder.name, browse, Modifier.padding(padding))
+                    if (filter == folder.id) {
+                        TvButton(stringResource(R.string.library_browse_folder, folder.name), browse, Modifier.padding(padding))
+                    }
                 } else {
                     TvSectionHeader(folder.name, Modifier.padding(padding))
                     LazyRow(Modifier.tvRowFocus(), contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -188,9 +210,14 @@ internal fun AllSources(
             ).forEach { (label, page) ->
                 val localLists = lists.filter { filter == null && page === playlists }
                 val visible =
-                    page.itemSnapshotList.items
-                        .withIndex()
-                        .filter { filter == null || it.value.provider.id == filter }
+                    alternate(
+                        page.itemSnapshotList.items
+                            .withIndex()
+                            .filter { filter == null || it.value.provider.id == filter }
+                            .groupBy { it.value.provider.id }
+                            .values
+                            .toList(),
+                    )
                 val kind =
                     when (page) {
                         playlists -> EntityKind.PLAYLIST
@@ -203,14 +230,23 @@ internal fun AllSources(
                         TvSectionHeader(stringResource(label), Modifier.padding(padding))
                         LazyRow(Modifier.tvRowFocus(), contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(localLists, key = { "local:" + it.id }) { info ->
-                                TvMusicCollectionCard(info.name, null, info.thumbnailUrl.orEmpty(), { openLocal(info.id) })
+                                val target = "playlist:" + info.id
+                                TvMusicCollectionCard(info.name, null, info.thumbnailUrl.orEmpty(), {
+                                    opened = target
+                                    openLocal(info.id)
+                                }, if (target == returning) Modifier.tvInitialFocus(target) else Modifier)
                             }
                             items(files, key = { "file:" + it.entity.providerId }) { entry ->
+                                val target = "file:" + entry.entity
                                 TvMusicCollectionCard(
                                     entry.title,
                                     stringResource(R.string.music_folders_library),
                                     entry.artwork?.url.orEmpty(),
-                                    { openRemote(vm.indexed.id, entry.entity) },
+                                    {
+                                        opened = target
+                                        openRemote(vm.indexed.id, entry.entity)
+                                    },
+                                    if (target == returning) Modifier.tvInitialFocus(target) else Modifier,
                                 )
                             }
                             items(visible, key = { it.value.key }) { entry ->
@@ -220,8 +256,9 @@ internal fun AllSources(
                                             ?.url
                                             .orEmpty()
                                     TvMusicCollectionCard(scoped.item.title, scoped.provider.name, art, {
+                                        opened = scoped.key
                                         openRemote(scoped.provider.id, scoped.item.entity)
-                                    })
+                                    }, if (scoped.key == returning) Modifier.tvInitialFocus(scoped.key) else Modifier)
                                 }
                             }
                         }
@@ -234,7 +271,11 @@ internal fun AllSources(
                     LazyRow(Modifier.tvRowFocus(), contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(genres, key = { it.id }) { genre ->
                             val releases = LocalRef.All(LocalSection.RELEASES, genre.id).entity
-                            TvButton(genre.label, { openRemote(vm.indexed.id, releases) })
+                            val target = "genre:" + genre.id
+                            TvButton(genre.label, {
+                                opened = target
+                                openRemote(vm.indexed.id, releases)
+                            }, if (target == returning) Modifier.tvInitialFocus(target) else Modifier)
                         }
                     }
                 }

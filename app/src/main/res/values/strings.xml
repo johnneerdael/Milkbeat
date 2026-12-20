@@ -354,7 +354,9 @@
     <string name="library_include_password">Include SMB password for %1$s</string>
     <string name="library_enabled_plugin">%1$s · build %2$d · enabled</string>
     <string name="library_disabled_plugin">%1$s · build %2$d · disabled</string>
-    <string name="library_plugins_review">%1$d folders · %2$d plugins. Reconnect accounts in Settings. Reauthorize local folders on this TV.</string>
+    <string name="library_plugins_review">Folders (%1$d) · Plugins (%2$d). Reconnect accounts below and grant local folder access on this TV.</string>
+    <string name="library_filter_all">All</string>
+    <string name="library_browse_folder">No indexed songs in %1$s · Browse folders</string>
     <string name="library_missing_plugin">%1$s · Review catalog installation</string>
     <string name="library_backup_busy">Processing backup…</string>
     <string name="library_backup_done">Backup operation completed</string>

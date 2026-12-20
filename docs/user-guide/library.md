@@ -71,6 +71,8 @@ Search results stay above the on-screen keyboard while you type. Submit from the
 
 ## Library
 
+![All sources on a TV with a test share and local music folder](images/library-all-sources.png)
+
 Library opens on **All sources**. Select a service or music folder to narrow the shelves. Recent listening, liked songs and suggestions are separate. The folder shelves use the local index. Let the first scan finish if a new share looks empty. Use **Folders** to browse directories directly.
 
 ### Moving to another TV
@@ -78,7 +80,12 @@ Library opens on **All sources**. Select a service or music folder to narrow the
 1. Open **Library → Master Backup**. Choose **Export backup** and select a writable destination with Android's document picker. The ZIP includes playlists, favorites, history, supported app settings, visualizer preferences, folder definitions, plugin references and provider order. Keep it private. It can reveal server names, usernames and listening history.
 2. To carry SMB passwords, enable encryption, select each share to include and enter a passphrase of at least 12 characters before exporting. Keep the passphrase separately. Both formats use .mbk so TV pickers return the file instead of opening the ZIP. The encrypted filename includes “encrypted”.
 3. On the new TV select **Encrypted import or export** and enter the passphrase for an encrypted backup, then choose **Review backup**. Older master ZIP and app JSON files have fewer settings. Check the item counts and missing plugins before choosing **Restore**. Back up the destination first. Search history and settings can change.
-4. Existing folders with matching IDs stay intact. Grant local storage access again, reconnect accounts and supply credentials for other network protocols. Install missing plugins through the trusted plugin catalog. Playback order requires compatible plugins. A restored plugin reference does not establish a working session.
+4. Select a missing plugin to review its catalog installation. Milkbeat checks the plugin ID, signer and version before showing permissions. Only approve plugins you recognize. If a plugin is unavailable you can still import your data, but plugin state and playback order require compatible installations.
+5. Existing folders with matching IDs stay intact. Grant local storage access again and supply credentials for other network protocols. Check each provider's sign-in status below the backup controls. Use its sign-in action to pair this TV. A restored plugin reference does not establish a working session.
+
+The TV transfer supports up to 48 MiB for both the file and its expanded contents. It does not copy audio files, plugin binaries, MicroG accounts, session cookies or SSH keys.
+
+### Provider libraries
 
 ![Library with a chip for each signed-in provider, then Folders, History, Watch later and Playlists](images/library-beatport.png)
 
