@@ -8,11 +8,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.folders.*
-import io.github.aedev.flow.data.local.BackupData
-import io.github.aedev.flow.data.local.BackupRepository
+import io.github.aedev.flow.data.library.index.LibraryScanJobs
+import io.github.aedev.flow.data.local.ReviewedAppData
+import io.github.aedev.flow.data.local.TransferPersistence
 import io.github.aedev.flow.data.local.VisualizerPreferences
 import io.github.aedev.flow.data.stats.RecapBackup
 import io.github.aedev.flow.plugin.catalog.PluginAccounts
+import io.github.aedev.flow.plugin.install.BrowserVerification
+import io.github.aedev.flow.plugin.install.BrowserVerificationRequiredException
 import io.github.aedev.flow.plugin.install.PendingInstall
 import io.github.aedev.flow.plugin.install.PluginDownloadCodes
 import io.github.aedev.flow.plugin.install.PluginInstaller
@@ -49,7 +52,7 @@ internal data class TransferSettings(
 )
 
 internal data class Review(
-    val app: BackupData,
+    val app: ReviewedAppData,
     val settings: TransferSettings?,
     val missing: List<String>,
     val brain: ByteArray?,
@@ -74,7 +77,8 @@ internal class LibraryTransferModel
     @Inject
     constructor(
         @ApplicationContext context: Context,
-        private val backup: BackupRepository,
+        private val backup: TransferPersistence,
+        private val scans: LibraryScanJobs,
         private val coordinator: BackupCoordinator,
         private val store: MusicFolderStore,
         private val visualizer: VisualizerPreferences,
@@ -87,7 +91,20 @@ internal class LibraryTransferModel
         val unavailable = MutableStateFlow<Set<String>>(emptySet())
         val checking = MutableStateFlow(false)
 
-        fun fetchPlugin(id: String) {
+        val verification = MutableStateFlow<Pair<String, BrowserVerification>?>(null)
+
+        fun fetchPlugin(id: String) = fetch(id) { installer.fetch(requireNotNull(codes.trustedCode(id))) }
+
+        fun verified(url: String) {
+            val (id, challenge) = verification.value ?: return
+            verification.value = null
+            fetch(id) { installer.fetch(challenge, url) }
+        }
+
+        private fun fetch(
+            id: String,
+            load: suspend () -> PendingInstall,
+        ) {
             val record =
                 review.value
                     ?.settings
@@ -96,12 +113,14 @@ internal class LibraryTransferModel
             if (!checking.compareAndSet(false, true)) return
             viewModelScope.launch(Dispatchers.IO) {
                 try {
-                    val pending = installer.fetch(requireNotNull(codes.trustedCode(id)))
+                    val pending = load()
                     require(
                         pending.pack.manifest.id == id && pending.pack.signerFingerprint == record.signer &&
                             pending.pack.manifest.versionCode >= record.version,
                     )
                     consent.value = pending
+                } catch (e: BrowserVerificationRequiredException) {
+                    verification.value = id to e.verification
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -231,7 +250,7 @@ internal class LibraryTransferModel
             } else {
                 entries["app_data.json"] = raw
             }
-            val app = backup.reviewJson(entries.getValue("app_data.json").decodeToString())
+            val app = ReviewedAppData(entries.getValue("app_data.json").decodeToString())
             val settings = entries["library.json"]?.let { Json.decodeFromString<TransferSettings>(it.decodeToString()) }
             settings?.let {
                 require(it.plugins.distinctBy { p -> p.id }.size == it.plugins.size)
@@ -285,5 +304,6 @@ internal class LibraryTransferModel
                     }
                     throw failure
                 }
+                if (!snapshot.settings?.folders.isNullOrEmpty()) scans.scanIfStale()
             }
     }

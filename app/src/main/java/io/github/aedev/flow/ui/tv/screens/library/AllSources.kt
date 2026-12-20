@@ -9,7 +9,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.library.catalog.LocalRef
 import io.github.aedev.flow.data.library.catalog.LocalSection
@@ -22,7 +25,6 @@ import io.github.aedev.flow.ui.tv.focus.ProvideTvColumnPivot
 import io.github.aedev.flow.ui.tv.focus.tvInitialFocus
 import io.github.aedev.flow.ui.tv.focus.tvRowFocus
 import io.github.aedev.flow.ui.tv.theme.LocalTvDimens
-import kotlinx.coroutines.CancellationException
 import nl.neerdael.milkbeat.catalog.EntityKind
 import nl.neerdael.milkbeat.catalog.EntityRef
 import nl.neerdael.milkbeat.catalog.TrackDescriptor
@@ -113,7 +115,7 @@ internal fun AllSources(
                         .map { source to it }
                 },
         ).distinctBy { it.first.id to it.second.entity }
-    val suggested = discovery.mapNotNull { (source, item) -> item.track?.toMusicTrack(source.id) }
+    val suggested = mergedLikedQueue(discovery.mapNotNull { (source, item) -> item.track?.toMusicTrack(source.id) }, emptyList())
     val suggestions = stringResource(R.string.library_discovery)
     val indexedItems =
         sources
@@ -175,30 +177,23 @@ internal fun AllSources(
             }
             items(folders.filter { filter == null || it.id == filter }, key = { "root:" + it.id }) { folder ->
                 val revision = homes.firstOrNull { it.id == vm.indexed.id }?.page
-                var limit by rememberSaveable(folder.id) { mutableIntStateOf(50) }
-                val songs by produceState<List<MusicTrack>?>(null, folder, revision, limit) {
-                    value =
-                        try {
-                            vm.indexed.folderSongs(folder, 0, limit)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            emptyList()
-                        }
-                }
-                val queue = songs
-                if (queue.isNullOrEmpty()) {
+                val songs =
+                    remember(folder, revision) {
+                        Pager(PagingConfig(pageSize = 50, enablePlaceholders = false)) {
+                            FolderSongsPagingSource { start, count -> vm.indexed.folderSongs(folder, start, count) }
+                        }.flow
+                    }.collectAsLazyPagingItems()
+                if (songs.itemCount == 0) {
                     if (filter == folder.id) {
                         TvButton(stringResource(R.string.library_browse_folder, folder.name), browse, Modifier.padding(padding))
                     }
                 } else {
                     TvSectionHeader(folder.name, Modifier.padding(padding))
                     LazyRow(Modifier.tvRowFocus(), contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        itemsIndexed(queue, key = { _, song -> song.videoId }) { index, song ->
-                            if (index >= queue.size - 4 && queue.size == limit) {
-                                LaunchedEffect(queue.size) { limit = queue.size + 50 }
+                        items(songs.itemCount, key = songs.itemKey { it.videoId }) { index ->
+                            songs[index]?.let { song ->
+                                TvMusicCard(song, { play(song, songs.itemSnapshotList.items, folder.name) })
                             }
-                            TvMusicCard(song, { play(song, queue, folder.name) })
                         }
                     }
                 }
@@ -249,7 +244,8 @@ internal fun AllSources(
                                     if (target == returning) Modifier.tvInitialFocus(target) else Modifier,
                                 )
                             }
-                            items(visible, key = { it.value.key }) { entry ->
+                            itemsIndexed(visible, key = { _, entry -> entry.value.key }) { index, entry ->
+                                if (index >= visible.size - 3 && page.itemCount > 0) page[page.itemCount - 1]
                                 page[entry.index]?.let { scoped ->
                                     val art =
                                         scoped.item.artwork
@@ -285,7 +281,11 @@ internal fun AllSources(
                     TvMediaRow(discovery, { "${it.first.id}:${it.second.entity}" }, title = suggestions) { (source, entry) ->
                         TvMusicCollectionCard(entry.title, source.label, entry.artwork?.url.orEmpty(), {
                             val song = entry.track?.toMusicTrack(source.id)
-                            if (song != null) play(song, suggested, suggestions) else openRemote(source.id, entry.entity)
+                            if (song != null) {
+                                play(selectedLikedTrack(song, suggested), suggested, suggestions)
+                            } else {
+                                openRemote(source.id, entry.entity)
+                            }
                         })
                     }
                 }

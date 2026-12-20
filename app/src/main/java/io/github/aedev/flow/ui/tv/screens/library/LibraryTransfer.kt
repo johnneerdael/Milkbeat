@@ -21,6 +21,7 @@ import io.github.aedev.flow.data.folders.MusicFolderKind
 import io.github.aedev.flow.ui.tv.components.TvButton
 import io.github.aedev.flow.ui.tv.components.TvFilterChip
 import io.github.aedev.flow.ui.tv.components.TvSearchField
+import io.github.aedev.flow.ui.tv.screens.settings.TvPluginVerificationPane
 import io.github.aedev.flow.ui.tv.screens.settings.consentItems
 import io.github.aedev.flow.ui.tv.theme.LocalTvDimens
 import kotlinx.coroutines.launch
@@ -31,6 +32,11 @@ internal fun LibraryTransfer(
     signIn: (String, String) -> Unit,
     vm: LibraryTransferModel = hiltViewModel(),
 ) {
+    val challenge by vm.verification.collectAsStateWithLifecycle()
+    challenge?.let {
+        TvPluginVerificationPane(it.second.page, vm::verified, { vm.verification.value = null })
+        return
+    }
     val consent by vm.consent.collectAsStateWithLifecycle()
     val checking by vm.checking.collectAsStateWithLifecycle()
     val unavailable by vm.unavailable.collectAsStateWithLifecycle()
