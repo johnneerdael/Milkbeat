@@ -1,6 +1,7 @@
 package io.github.aedev.flow.data.backup
 
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.plugin.catalog.ProviderEntityReference
 import io.github.aedev.flow.plugin.catalog.toMusicTrack
 import io.github.aedev.flow.plugin.catalog.trackDescriptor
 import kotlinx.serialization.Serializable
@@ -13,8 +14,9 @@ import nl.neerdael.milkbeat.catalog.TrackDescriptor
 internal data class PortableSong(
     val provider: String,
     val descriptor: TrackDescriptor,
+    val playbackId: String = descriptor.ref.providerId,
 ) {
-    fun track(): MusicTrack = descriptor.toMusicTrack(provider)
+    fun track(): MusicTrack = descriptor.toMusicTrack(provider).copy(videoId = playbackId)
 }
 
 /** Only retain provider metadata for songs actually present in the corresponding backup section. */
@@ -24,7 +26,11 @@ internal fun JsonArray?.sourcesFor(tracks: List<MusicTrack>): List<PortableSong>
         val provider = track.provider?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
         if (track.videoId !in ids) return@mapNotNull null
         val descriptor = track.trackDescriptor() ?: return@mapNotNull null
-        if (descriptor.ref.providerId != track.videoId) return@mapNotNull null
-        PortableSong(provider, descriptor)
+        if (descriptor.ref.providerId != track.videoId &&
+            ProviderEntityReference.encode(provider, descriptor.ref) != track.videoId
+        ) {
+            return@mapNotNull null
+        }
+        PortableSong(provider, descriptor, track.videoId)
     }
 }

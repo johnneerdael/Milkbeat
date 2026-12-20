@@ -56,6 +56,9 @@ interface WatchHistoryDao {
     @Query("SELECT * FROM watch_history WHERE isMusic = 1 AND isLocal = 0 ORDER BY timestamp DESC")
     fun getMusicHistory(): Flow<List<WatchHistoryEntity>>
 
+    @Query("SELECT videoId FROM watch_history WHERE isMusic = 1 ORDER BY timestamp DESC, videoId")
+    suspend fun musicIdsByRecency(): List<String>
+
     @Query("SELECT * FROM watch_history WHERE videoId = :videoId")
     fun getEntry(videoId: String): Flow<WatchHistoryEntity?>
 

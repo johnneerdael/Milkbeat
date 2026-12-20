@@ -69,6 +69,14 @@ internal class TransferPersistence
                 file.readText()
             }
 
+        suspend fun restoreSources(
+            favorites: List<io.github.aedev.flow.data.music.model.MusicTrack>,
+            history: List<io.github.aedev.flow.data.music.model.MusicTrack>,
+        ) {
+            val order = if (history.isEmpty()) emptyList() else database.watchHistoryDao().musicIdsByRecency()
+            music.restoreSources(favorites, history, order)
+        }
+
         suspend fun guardedImport(
             app: ReviewedAppData,
             extras: suspend () -> Unit,

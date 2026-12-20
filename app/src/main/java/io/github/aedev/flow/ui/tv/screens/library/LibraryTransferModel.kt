@@ -301,7 +301,7 @@ internal class LibraryTransferModel
                 try {
                     backup.guardedImport(snapshot.app) {
                         snapshot.settings?.let {
-                            music.restoreSources(it.favorites.map(PortableSong::track), it.history.map(PortableSong::track))
+                            backup.restoreSources(it.favorites.map(PortableSong::track), it.history.map(PortableSong::track))
                             visualizer.restore(it.visualizer)
                             store.importMissing(it.folders, it.passwords)
                             if (snapshot.missing.isEmpty() && it.plugins.isNotEmpty()) {

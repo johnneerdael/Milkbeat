@@ -29,20 +29,26 @@ class PlaylistRepository(
     internal suspend fun restoreSources(
         favorites: List<MusicTrack>,
         history: List<MusicTrack>,
+        recency: List<String>,
     ) {
         restoreStore.edit { prefs ->
             fun merge(
                 key: Preferences.Key<String>,
                 incoming: List<MusicTrack>,
-                limit: Int,
             ) {
                 if (incoming.isEmpty()) return
                 val type = object : TypeToken<List<MusicTrack>>() {}.type
                 val existing = gson.fromJson<List<MusicTrack>>(prefs[key] ?: "[]", type).orEmpty()
-                prefs[key] = gson.toJson((incoming + existing).distinctBy { it.videoId }.take(limit))
+                val merged =
+                    if (key == HISTORY_KEY) {
+                        retainedHistory(existing, incoming, recency)
+                    } else {
+                        (incoming + existing).distinctBy { it.videoId }
+                    }
+                prefs[key] = gson.toJson(merged)
             }
-            merge(FAVORITES_KEY, favorites, Int.MAX_VALUE)
-            merge(HISTORY_KEY, history, 100)
+            merge(FAVORITES_KEY, favorites)
+            merge(HISTORY_KEY, history)
         }
     }
 
@@ -170,6 +176,20 @@ class PlaylistRepository(
             prefs[HISTORY_KEY] = gson.toJson(history)
         }
     }
+}
+
+internal fun retainedHistory(
+    existing: List<MusicTrack>,
+    incoming: List<MusicTrack>,
+    recency: List<String>,
+): List<MusicTrack> {
+    // Room keeps the destination row on conflict, so prefer its existing playback details too.
+    val tracks = (incoming + existing).associateBy { it.videoId }
+    return recency
+        .asSequence()
+        .mapNotNull(tracks::get)
+        .take(100)
+        .toList()
 }
 
 data class Playlist(
