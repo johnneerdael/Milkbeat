@@ -26,6 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
@@ -140,7 +141,7 @@ class MusicPlayerViewModel
                         _currentPositionMs.value = 0L
                         track?.let {
                             if (!isLocalMediaId(it.videoId)) {
-                                checkIfFavorite(it.videoId)
+                                checkIfFavorite(it)
                             } else {
                                 favoriteJob?.cancel()
                                 _uiState.update { state -> state.copy(isLiked = false) }
@@ -216,14 +217,16 @@ class MusicPlayerViewModel
 
         private var favoriteJob: Job? = null
 
-        private fun checkIfFavorite(videoId: String) {
+        private fun checkIfFavorite(track: MusicTrack) {
             favoriteJob?.cancel()
             favoriteJob =
                 viewModelScope.launch {
-                    likedVideosRepository.getLikeState(videoId).collect { state ->
-                        val isLiked = state == "LIKED"
-                        _uiState.update { it.copy(isLiked = isLiked) }
-                        EnhancedMusicPlayerManager.setLiked(isLiked)
+                    track.likeIds(playlistRepository).collectLatest { id ->
+                        likedVideosRepository.getLikeState(id).collect { state ->
+                            val isLiked = state == "LIKED"
+                            _uiState.update { it.copy(isLiked = isLiked) }
+                            EnhancedMusicPlayerManager.setLiked(isLiked)
+                        }
                     }
                 }
         }

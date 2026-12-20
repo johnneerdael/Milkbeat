@@ -100,7 +100,6 @@ internal fun AllSources(
     val installed by vm.installedIdentity.collectAsStateWithLifecycle()
     LaunchedEffect(installed) { vm.open() }
     val shelves by vm.homes.collectAsStateWithLifecycle()
-    val homes = shelves.map { shelf -> key(shelf.id) { homeShelf(shelf) } }
     val folders by vm.folders.folders.collectAsStateWithLifecycle(emptyList())
     val local by vm.localLikedSongs.collectAsStateWithLifecycle(emptyList())
     val lists by vm.localMusicPlaylists.collectAsStateWithLifecycle(emptyList())
@@ -115,7 +114,10 @@ internal fun AllSources(
     val pages = listOf(liked, playlists, albums, artists)
     val providers = pages.flatMap { it.itemSnapshotList.items }.map { it.provider }.distinctBy { it.id }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
-    val sources = homes.filter { filter == null || it.id == filter }
+    val sources =
+        shelves
+            .filter { filter == null || it.id == filter }
+            .map { shelf -> key(shelf.id) { homeShelf(shelf) } }
     val genres =
         sources
             .firstOrNull { it.id == vm.indexed.id }
@@ -172,7 +174,7 @@ internal fun AllSources(
                     item { TvFilterChip(allFilter, filter == null, { filter = null }) }
                     items(providers, key = { it.id }) { p -> TvFilterChip(p.name, filter == p.id, { filter = p.id }) }
                     items(
-                        homes.filter { home -> home.label != null && providers.none { it.id == home.id } },
+                        shelves.filter { home -> home.label != null && providers.none { it.id == home.id } },
                         key = { it.id },
                     ) { home ->
                         TvFilterChip(home.label.orEmpty(), filter == home.id, { filter = home.id })

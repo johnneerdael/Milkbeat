@@ -14,6 +14,7 @@ import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -36,11 +37,12 @@ internal class MusicPlayerTrackActions(
         val like = !uiState.value.isLiked
         uiState.update { it.copy(isLiked = like) }
         scope.launch(PerformanceDispatcher.diskIO) {
+            val likeId = currentTrack.likeIds(playlistRepository).first()
             if (like) {
-                playlistRepository.addToFavorites(currentTrack)
+                playlistRepository.addToFavorites(currentTrack.copy(videoId = likeId))
                 likedVideosRepository.likeVideo(
                     LikedVideoInfo(
-                        videoId = currentTrack.videoId,
+                        videoId = likeId,
                         title = currentTrack.title,
                         thumbnail = currentTrack.thumbnailUrl,
                         channelName = currentTrack.artist,
@@ -51,8 +53,8 @@ internal class MusicPlayerTrackActions(
                 )
                 musicBrain.onExplicitLike(currentTrack)
             } else {
-                playlistRepository.removeFromFavorites(currentTrack.videoId)
-                likedVideosRepository.removeLikeState(currentTrack.videoId)
+                playlistRepository.removeFromFavorites(likeId)
+                likedVideosRepository.removeLikeState(likeId)
             }
         }
     }
