@@ -16,13 +16,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
-import io.github.aedev.flow.data.backup.LibraryTransferModel
 import io.github.aedev.flow.data.folders.MusicFolderKind
 import io.github.aedev.flow.ui.tv.components.TvButton
 import io.github.aedev.flow.ui.tv.components.TvFilterChip
+import io.github.aedev.flow.ui.tv.components.TvPluginVerificationPane
 import io.github.aedev.flow.ui.tv.components.TvSearchField
-import io.github.aedev.flow.ui.tv.screens.settings.TvPluginVerificationPane
-import io.github.aedev.flow.ui.tv.screens.settings.consentItems
+import io.github.aedev.flow.ui.tv.components.consentItems
 import io.github.aedev.flow.ui.tv.theme.LocalTvDimens
 import kotlinx.coroutines.launch
 import nl.neerdael.milkbeat.catalog.ProviderAccount

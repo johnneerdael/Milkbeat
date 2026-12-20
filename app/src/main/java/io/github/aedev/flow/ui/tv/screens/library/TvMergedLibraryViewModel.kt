@@ -23,7 +23,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -31,8 +30,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import nl.neerdael.milkbeat.catalog.HomeRequest
-import nl.neerdael.milkbeat.catalog.MetadataPage
 import nl.neerdael.milkbeat.catalog.ProviderAccount
 import nl.neerdael.milkbeat.plugin.MetadataSurface
 import nl.neerdael.milkbeat.plugin.PluginOperations
@@ -89,48 +86,21 @@ internal class TvMergedLibraryViewModel
         data class Shelf(
             val id: String,
             val label: String?,
-            val page: MetadataPage?,
         )
 
-        @OptIn(ExperimentalCoroutinesApi::class)
         val homes =
-            combine(registry.state, indexed.account, generation, accounts.accounts) { state, revision, epoch, identities ->
-                Triple(
-                    state.plugins.filter {
-                        it.enabled && MetadataSurface.HOME in
-                            it.manifest.roles.metadata
-                                ?.surfaces
-                                .orEmpty()
-                    },
-                    revision to identities,
-                    epoch,
-                )
-            }.distinctUntilChanged()
-                .flatMapLatest { (plugins, _, _) ->
-                    channelFlow {
-                        val rows =
-                            MutableStateFlow(
-                                listOf(Shelf(indexed.id, null, null)) +
-                                    plugins.map { Shelf(it.id, it.manifest.name, null) },
-                            )
-                        launch { rows.collect { send(it) } }
-                        rows.value.forEach { source ->
-                            launch {
-                                val catalog: nl.neerdael.milkbeat.catalog.MetadataProvider =
-                                    if (source.id == indexed.id) indexed else metadata.scoped(source.id)
-                                val page =
-                                    try {
-                                        catalog.home(HomeRequest()).getOrNull()
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (_: Exception) {
-                                        null
-                                    }
-                                rows.update { list -> list.map { if (it.id == source.id) it.copy(page = page) else it } }
-                            }
-                        }
-                    }
-                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), emptyList())
+            registry.state
+                .map { state ->
+                    listOf(Shelf(indexed.id, null)) +
+                        state.plugins
+                            .filter {
+                                it.enabled && MetadataSurface.HOME in
+                                    it.manifest.roles.metadata
+                                        ?.surfaces
+                                        .orEmpty()
+                            }.map { Shelf(it.id, it.manifest.name) }
+                }.distinctUntilChanged()
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), listOf(Shelf(indexed.id, null)))
 
         val albums = pages("albums")
         val artists = pages("artists")

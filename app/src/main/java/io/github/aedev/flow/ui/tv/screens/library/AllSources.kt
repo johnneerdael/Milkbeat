@@ -14,12 +14,15 @@ import androidx.paging.PagingConfig
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.catalog.MusicSource
 import io.github.aedev.flow.data.library.catalog.LocalRef
 import io.github.aedev.flow.data.library.catalog.LocalSection
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.paging.pagedItems
 import io.github.aedev.flow.plugin.catalog.toMusicTrack
 import io.github.aedev.flow.plugin.catalog.trackDescriptor
+import io.github.aedev.flow.ui.screens.music.MusicHomeFeedState
+import io.github.aedev.flow.ui.screens.music.MusicHomeFeedViewModel
 import io.github.aedev.flow.ui.tv.components.*
 import io.github.aedev.flow.ui.tv.focus.ProvideTvColumnPivot
 import io.github.aedev.flow.ui.tv.focus.tvInitialFocus
@@ -27,6 +30,7 @@ import io.github.aedev.flow.ui.tv.focus.tvRowFocus
 import io.github.aedev.flow.ui.tv.theme.LocalTvDimens
 import nl.neerdael.milkbeat.catalog.EntityKind
 import nl.neerdael.milkbeat.catalog.EntityRef
+import nl.neerdael.milkbeat.catalog.MetadataPage
 import nl.neerdael.milkbeat.catalog.TrackDescriptor
 import nl.neerdael.milkbeat.plugin.PluginJson
 
@@ -65,6 +69,27 @@ private fun <T> alternate(groups: List<List<T>>): List<T> =
         }
     }
 
+private data class HomeShelf(
+    val id: String,
+    val label: String?,
+    val page: MusicHomeFeedState,
+)
+
+private fun MusicHomeFeedState.items() = MetadataPage("home", blocks).pagedItems()
+
+@Composable
+private fun homeShelf(shelf: TvMergedLibraryViewModel.Shelf): HomeShelf {
+    val source = if (shelf.id == MusicSource.Local.providerId) MusicSource.Local else MusicSource.Plugin(shelf.id)
+    val owner =
+        hiltViewModel<MusicHomeFeedViewModel, MusicHomeFeedViewModel.Factory>(
+            key = "library-home:${source.key}",
+            creationCallback = { it.create(source) },
+        )
+    val state by owner.state.collectAsStateWithLifecycle()
+    LaunchedEffect(owner) { owner.load() }
+    return HomeShelf(shelf.id, shelf.label, state)
+}
+
 @Composable
 internal fun AllSources(
     recent: List<MusicTrack>,
@@ -80,7 +105,8 @@ internal fun AllSources(
     val allFilter = stringResource(R.string.library_filter_all)
     val installed by vm.installedIdentity.collectAsStateWithLifecycle()
     LaunchedEffect(installed) { vm.open() }
-    val homes by vm.homes.collectAsStateWithLifecycle()
+    val shelves by vm.homes.collectAsStateWithLifecycle()
+    val homes = shelves.map { shelf -> key(shelf.id) { homeShelf(shelf) } }
     val folders by vm.folders.folders.collectAsStateWithLifecycle(emptyList())
     val local by vm.localLikedSongs.collectAsStateWithLifecycle(emptyList())
     val lists by vm.localMusicPlaylists.collectAsStateWithLifecycle(emptyList())
@@ -101,7 +127,6 @@ internal fun AllSources(
             .firstOrNull { it.id == vm.indexed.id }
             ?.page
             ?.filters
-            ?.options
             .orEmpty()
     val discovery =
         alternate(
@@ -109,8 +134,7 @@ internal fun AllSources(
                 .filter { it.id != vm.indexed.id }
                 .map { source ->
                     source.page
-                        ?.pagedItems()
-                        .orEmpty()
+                        .items()
                         .take(24)
                         .map { source to it }
                 },
@@ -121,7 +145,7 @@ internal fun AllSources(
         sources
             .firstOrNull { it.id == vm.indexed.id }
             ?.page
-            ?.pagedItems()
+            ?.items()
             .orEmpty()
             .distinctBy { it.entity }
     val saved =

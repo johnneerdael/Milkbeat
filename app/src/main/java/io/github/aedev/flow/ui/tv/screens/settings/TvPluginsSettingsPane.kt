@@ -23,10 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -34,16 +31,18 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
-import io.github.aedev.flow.plugin.install.PendingInstall
 import io.github.aedev.flow.plugin.install.PluginUpdate
 import io.github.aedev.flow.plugin.registry.InstalledPlugin
 import io.github.aedev.flow.plugin.registry.ProviderSelection
 import io.github.aedev.flow.plugin.registry.ownTracksOnlyAudio
-import io.github.aedev.flow.ui.tv.components.TvButton
+import io.github.aedev.flow.ui.tv.components.PluginStatusText
 import io.github.aedev.flow.ui.tv.components.TvNavRow
+import io.github.aedev.flow.ui.tv.components.TvPluginVerificationPane
 import io.github.aedev.flow.ui.tv.components.TvSearchField
 import io.github.aedev.flow.ui.tv.components.TvSectionHeader
 import io.github.aedev.flow.ui.tv.components.TvSelectionRow
+import io.github.aedev.flow.ui.tv.components.consentItems
+import io.github.aedev.flow.ui.tv.components.rolesLabel
 import io.github.aedev.flow.ui.tv.focus.ProvideTvColumnPivot
 import io.github.aedev.flow.ui.tv.focus.tvInitialFocus
 import nl.neerdael.milkbeat.catalog.ProviderAccount
@@ -330,65 +329,6 @@ private fun LazyListScope.overviewItems(
     }
 }
 
-internal fun LazyListScope.consentItems(
-    pending: PendingInstall,
-    onInstall: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    val manifest = pending.pack.manifest
-    item(key = "consent-title") {
-        TvSectionHeader(
-            stringResource(
-                when {
-                    pending.isReinstall -> R.string.tv_plugins_reinstall_title
-                    pending.isUpdate -> R.string.tv_plugins_update_title
-                    else -> R.string.tv_plugins_install_title
-                },
-                manifest.name,
-                manifest.version,
-            ),
-        )
-    }
-    manifest.author?.let { item(key = "consent-author") { PluginStatusText(stringResource(R.string.tv_plugins_by, it.name)) } }
-    manifest.description?.let { item(key = "consent-description") { PluginStatusText(it) } }
-    item(key = "consent-roles") { PluginStatusText(stringResource(R.string.tv_plugins_provides, rolesLabel(manifest))) }
-    val network = if (pending.isUpdate) pending.newNetwork else manifest.permissions.network
-    if (network.isNotEmpty()) {
-        item(key = "consent-network") {
-            PluginStatusText(stringResource(R.string.tv_plugins_network, network.joinToString(", ")))
-        }
-    }
-    val browser = if (pending.isUpdate) pending.newBrowser else manifest.permissions.browser
-    if (browser.isNotEmpty()) {
-        item(key = "consent-browser") {
-            PluginStatusText(stringResource(R.string.tv_plugins_browser, browser.joinToString(", ")))
-        }
-    }
-    item(key = "consent-actions") {
-        // A plugin link opens this from outside the app, with focus nowhere near it.
-        val installFocus = remember { FocusRequester() }
-        LaunchedEffect(pending) {
-            withFrameNanos { }
-            runCatching { installFocus.requestFocus() }
-        }
-        Row(modifier = Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TvButton(
-                text =
-                    stringResource(
-                        when {
-                            pending.isReinstall -> R.string.tv_plugins_reinstall
-                            pending.isUpdate -> R.string.tv_plugins_update
-                            else -> R.string.tv_plugins_install
-                        },
-                    ),
-                onClick = onInstall,
-                modifier = Modifier.focusRequester(installFocus),
-            )
-            TvButton(text = stringResource(R.string.cancel), onClick = onCancel)
-        }
-    }
-}
-
 private fun LazyListScope.chooserItems(
     role: ProviderRole,
     plugins: List<InstalledPlugin>,
@@ -422,26 +362,6 @@ private fun LazyListScope.chooserItems(
         )
     }
 }
-
-@Composable
-internal fun PluginStatusText(
-    text: String,
-    error: Boolean = false,
-) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
-private fun rolesLabel(manifest: PluginManifest): String =
-    listOfNotNull(
-        manifest.roles.metadata?.let { stringResource(R.string.tv_plugins_role_metadata) },
-        manifest.roles.audio?.let { stringResource(R.string.tv_plugins_role_audio) },
-        manifest.roles.video?.let { stringResource(R.string.tv_plugins_role_video) },
-    ).joinToString(", ")
 
 @Composable
 private fun providerNames(

@@ -1,4 +1,4 @@
-package io.github.aedev.flow.ui.tv.screens.settings
+package io.github.aedev.flow.ui.tv.components
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -25,8 +25,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.github.aedev.flow.R
 import io.github.aedev.flow.plugin.install.buzzheavierPage
 import io.github.aedev.flow.plugin.install.isBuzzheavierFileUrl
-import io.github.aedev.flow.ui.tv.components.TvButton
-import io.github.aedev.flow.ui.tv.components.TvSectionHeader
 
 private const val BUZZHEAVIER_HOST = "buzzheavier.com"
 

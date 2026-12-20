@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.plugin.install.PluginUpdate
 import io.github.aedev.flow.plugin.install.PluginUpdatesState
+import io.github.aedev.flow.ui.tv.components.PluginStatusText
 import io.github.aedev.flow.ui.tv.components.TvNavRow
 import io.github.aedev.flow.ui.tv.components.TvToggleRow
 

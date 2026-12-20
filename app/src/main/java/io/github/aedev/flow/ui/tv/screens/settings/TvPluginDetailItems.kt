@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.plugin.catalog.KnownProviders
 import io.github.aedev.flow.plugin.registry.InstalledPlugin
+import io.github.aedev.flow.ui.tv.components.PluginStatusText
 import io.github.aedev.flow.ui.tv.components.TvNavRow
 import io.github.aedev.flow.ui.tv.components.TvSectionHeader
 import io.github.aedev.flow.ui.tv.components.TvToggleRow
